@@ -1,0 +1,1501 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FS5D Data Viewer</title>
+<link rel="icon" href="/static/fs5d.ico" type="image/x-icon">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#121211; --surface-1:#1a1a19; --surface-2:#232321; --surface-3:#2c2c2a; --line:#3a3a37; --grid:#2e2e2b;
+  --text-primary:#f0efec; --text-secondary:#c3c2b7; --text-muted:#8d8c84; --accent:#3987e5; --accent-soft:#1c3a5e;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
+  --other:#7d7c75; --good:#0ca30c; --warn:#c98500; --bad:#e66767;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; --hl-text:#f0dc00; --tool-bg:#232321e0;
+}
+/* light theme: chosen, or 'system' while Windows uses light mode */
+:root[data-theme="light"]{color-scheme: light;
+  --bg:#eeeeeb; --surface-1:#ffffff; --surface-2:#f2f2ef; --surface-3:#e8e8e4; --line:#cdccc6; --grid:#e3e3df;
+  --text-primary:#1c1c1a; --text-secondary:#47463f; --text-muted:#75746c; --accent:#2b70c9; --accent-soft:#d5e5f9;
+  --hl-text:#9a7d00; --tool-bg:#ffffffe6;}
+@media (prefers-color-scheme: light){ :root[data-theme="system"]{color-scheme: light;
+  --bg:#eeeeeb; --surface-1:#ffffff; --surface-2:#f2f2ef; --surface-3:#e8e8e4; --line:#cdccc6; --grid:#e3e3df;
+  --text-primary:#1c1c1a; --text-secondary:#47463f; --text-muted:#75746c; --accent:#2b70c9; --accent-soft:#d5e5f9;
+  --hl-text:#9a7d00; --tool-bg:#ffffffe6;} }
+#themesw{display:flex;margin-left:8px}
+#themesw button{padding:2px 7px;border-radius:0;margin-left:-1px;display:flex;align-items:center;color:var(--text-secondary)}
+#themesw button:first-child{border-radius:4px 0 0 4px} #themesw button:last-child{border-radius:0 4px 4px 0}
+#themesw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#themesw svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text-primary);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,select,input,textarea{font:inherit;color:var(--text-primary);background:var(--surface-3);border:1px solid var(--line);border-radius:4px;padding:3px 8px}
+button{cursor:pointer} button:hover{border-color:var(--accent)} button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input[type=checkbox]{accent-color:var(--accent);margin:0}
+#app{display:grid;grid-template-rows:auto auto 1fr;height:100%}
+header{display:flex;align-items:center;gap:12px;padding:6px 12px;background:var(--surface-1);border-bottom:1px solid var(--line);flex-wrap:wrap}
+#langsw{margin-left:auto;display:flex}
+#quitbtn{margin-left:8px;padding:2px 10px;font-weight:600}
+#quitbtn:hover{border-color:#e05050;color:#ff7070}
+#langsw button{padding:2px 10px;border-radius:0;margin-left:-1px;font-weight:600}
+#langsw button:first-child{border-radius:4px 0 0 4px} #langsw button:last-child{border-radius:0 4px 4px 0}
+#langsw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px} header h1 span{color:var(--accent)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:1px 9px;color:var(--text-secondary);white-space:nowrap}
+.chip b{color:var(--text-primary);font-weight:600}
+nav{display:flex;gap:2px;padding:0 8px;background:var(--surface-1);border-bottom:1px solid var(--line)}
+nav button{border:none;background:none;border-bottom:2px solid transparent;border-radius:0;padding:7px 14px;color:var(--text-secondary)}
+nav button.on{color:var(--text-primary);border-bottom-color:var(--accent)}
+.page{display:none;min-height:0;overflow:hidden} .page.on{display:grid}
+.panel{background:var(--surface-1);border:1px solid var(--line);border-radius:6px;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.panel>h3{margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--text-secondary);padding:7px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.panel>h3 .sp{flex:1}
+.scroll{overflow:auto;min-height:0;flex:1}
+.muted{color:var(--text-muted)} .mono{font-family:var(--mono)}
+/* map page */
+#pg-map{grid-template-columns:250px 1fr 360px;grid-template-rows:1fr 230px;gap:6px;padding:6px}
+#filters{grid-row:1/3;grid-column:1}
+#mappanel{grid-row:1;grid-column:2}
+#dlist{grid-row:2;grid-column:2}
+#mapwrap{position:relative;flex:1;min-height:0}
+#map{position:absolute;top:0;left:0;bottom:0;right:24px;width:calc(100% - 24px);height:100%;cursor:crosshair}
+#vscroll{position:absolute;top:0;right:0;bottom:0;width:22px;height:100%;cursor:pointer}
+#zbox{position:absolute;display:none;border:1.5px dashed #fff;background:rgba(57,135,229,.18);outline:1px solid #0008;pointer-events:none;z-index:2}
+.maptools .on{background:var(--accent);border-color:var(--accent);color:#fff}
+.maptools label{display:flex;align-items:center;gap:4px;background:var(--tool-bg);border:1px solid var(--line);border-radius:4px;padding:0 8px;font-size:12px;color:var(--text-secondary)}
+.maptools input[type=range]{width:80px;padding:0;accent-color:var(--accent)}
+#detail{grid-row:1/3;grid-column:3}
+.flist{padding:4px 6px}
+#tcbar{display:none;align-items:center;gap:4px;margin:4px 6px 0;padding:5px 7px;border:1px solid var(--accent,#3a8ee6);border-radius:4px;font-size:12px}
+#tcbar b{color:var(--text-primary)}
+#tcbar button{font-size:11px;padding:1px 6px;margin-left:4px}
+.fsec.tcoff{opacity:.45;pointer-events:none}
+#tcgrid{border-collapse:collapse;font-size:12px}
+#tcgrid th,#tcgrid td{border:1px solid var(--line);padding:1px 4px;text-align:center;white-space:nowrap}
+#tcgrid td.nm{text-align:left;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+#tcgrid td.ct{color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
+#tcgrid thead th{position:sticky;top:0;background:var(--surface-2);z-index:1}
+#tcgrid button{font-size:10px;padding:0 4px;line-height:15px}
+#tcgrid button.er{color:#e05050}
+#tcgrid tr:hover td{background:var(--surface-2)}
+#tcgrid .z{color:var(--text-muted)}
+.frow{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:3px;cursor:pointer}
+.frow:hover{background:var(--surface-2)}
+.sw{width:11px;height:11px;border-radius:3px;flex:none}
+.frow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frow .ct{color:var(--text-muted);font-variant-numeric:tabular-nums}
+img.sym{display:inline-block;vertical-align:-3px;flex:none;border-radius:3px}
+.csw{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid #0006;vertical-align:-2px}
+.fsec{padding:6px 10px;border-bottom:1px solid var(--line)}
+.fsec label.t{display:block;color:var(--text-secondary);font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.classes{display:flex;flex-wrap:wrap;gap:4px}
+.classes label{display:flex;align-items:center;gap:3px;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;cursor:pointer}
+label.kn{display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer} label.kn i{display:inline-block;width:14px;height:3px;border-radius:1px;box-shadow:0 0 0 1px #0003}
+.inrow{display:flex;gap:6px;align-items:center} .inrow input{width:80px}
+input.hhmm{width:64px;text-align:center;font-variant-numeric:tabular-nums;font-family:var(--mono)} input.hhmm.bad{border-color:var(--bad);color:var(--bad)}
+table.grid{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+table.grid th,table.grid td{padding:3px 8px;border-bottom:1px solid var(--grid);text-align:left;white-space:nowrap}
+table.grid th{position:sticky;top:0;background:var(--surface-2);color:var(--text-secondary);font-weight:600;z-index:1;cursor:default}
+table.grid td.n{text-align:right}
+table.grid tr.sel td{background:var(--accent-soft)}
+table.grid tr.msel td{box-shadow:inset 3px 0 0 #f0dc00;background:rgba(240,220,0,.10)}
+.tile.msel{border-color:#f0dc00;box-shadow:0 0 0 2px #f0dc00}
+.tile.sel.msel{box-shadow:0 0 0 2px var(--accent),0 0 0 4px #f0dc00}
+.selbar{display:none;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text-primary)}
+.selbar.on{display:flex} .selbar b{color:var(--hl-text)}
+.selbar button,.xbtn{font-size:11px;padding:1px 7px}
+table.grid tbody tr:hover td{background:var(--surface-2)}
+table.grid tr.sel:hover td{background:var(--accent-soft)}
+#dlist .scroll{position:relative}
+#pg-map.dlmin{grid-template-rows:1fr 34px}
+#pg-map.dlmin #dlscroll{display:none}
+#dlmin{padding:1px 8px;font-size:11px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;padding:6px 10px;font-variant-numeric:tabular-nums}
+.kv div:nth-child(odd){color:var(--text-muted)} .kv div:nth-child(even){overflow-wrap:anywhere}
+.imgbox{display:flex;gap:8px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}
+.imgcard{background:#000;border:1px solid var(--line);border-radius:4px;padding:4px;text-align:center}
+.imgcard img{image-rendering:pixelated;display:block;max-width:300px;max-height:240px;min-width:120px}
+.imgcard .cap{font-size:11px;color:var(--text-muted);margin-top:3px}
+.noimg{background:var(--surface-2);border:1px dashed var(--line);border-radius:4px;padding:10px;color:var(--text-secondary);font-size:12px;overflow-wrap:anywhere}
+#tip{position:fixed;pointer-events:none;background:var(--surface-3);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:12px;display:none;z-index:50;box-shadow:0 4px 14px #0008;max-width:320px}
+#tip .h{font-weight:600;margin-bottom:2px;display:flex;align-items:center;gap:6px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;padding:6px 10px;color:var(--text-secondary);font-size:12px}
+.legend span{display:flex;align-items:center;gap:5px}
+.maptools{position:absolute;right:38px;top:8px;display:flex;gap:4px;z-index:3;flex-wrap:wrap;justify-content:flex-end}
+.maptools button{background:var(--tool-bg);padding:2px 8px}
+.maptools button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:var(--surface-1);z-index:3;color:var(--text-secondary)}
+.bar{width:240px;height:4px;background:var(--surface-3);border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);width:0}
+/* stats */
+
+/* mosaic */
+#pg-mos{grid-template-columns:250px 1fr 420px;grid-template-rows:minmax(0,1fr);gap:6px;padding:6px}
+#pg-mos #filters{grid-row:1;grid-column:1}
+#pg-mos>.panel:not(#filters){grid-row:1}
+#mgrid{position:relative;overflow:auto;flex:1;min-height:0;background:var(--bg)}
+#mspacer{position:relative}
+.tile{position:absolute;background:var(--surface-2);border:1px solid var(--line);border-radius:5px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.tile:hover{border-color:var(--text-muted)}
+.tile.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.tile .timg{flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center;gap:2px;overflow:hidden}
+.tile .timg img{max-width:100%;max-height:100%;image-rendering:pixelated;object-fit:contain;min-width:0}
+.tile .timg .ph{color:var(--text-muted);font-size:11px;text-align:center;padding:4px}
+.tile .tcap{font-size:11px;padding:3px 5px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.tile .tcap b{color:var(--text-primary);font-weight:600}
+#mchan button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#mchan button{padding:2px 9px;border-radius:0;margin-left:-1px} #mchan button:first-child{border-radius:4px 0 0 4px} #mchan button:last-child{border-radius:0 4px 4px 0}
+.chgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.chgrid figure{margin:0;background:#000;border:1px solid var(--line);border-radius:4px;padding:3px;cursor:zoom-in;text-align:center}
+.chgrid figure.cur{border-color:var(--accent)}
+.chgrid img{width:100%;max-height:260px;object-fit:contain;image-rendering:pixelated;display:block}
+.chgrid figcaption{font-size:11px;color:var(--text-muted);padding-top:2px}
+.featsec{padding:0 10px 10px}
+.featsec>summary{cursor:pointer;padding:4px 0;color:var(--text-muted)}
+.feattools{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--text-secondary);padding:4px 0 6px;flex-wrap:wrap}
+.featgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:1px 10px;font:12px var(--mono);font-variant-numeric:tabular-nums}
+.featgrid div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--grid);padding:1px 0}
+.featgrid i{font-style:normal;color:var(--text-muted)} .featgrid .z{opacity:.35}
+.featgrid.named{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));font-family:inherit}
+.featgrid.named div span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary)}
+.featgrid.named div span.v{font-family:var(--mono)}
+.featgrid.named div i{font-family:var(--mono);font-size:10px;min-width:28px}
+.feattools input[type=search]{width:170px;padding:2px 6px}
+#mstatus{padding:4px 10px;font-size:12px;color:var(--text-secondary);border-bottom:1px solid var(--line);display:none}
+#pg-stats{grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr 1fr;gap:6px;padding:6px;overflow:auto}
+.kpis{grid-column:1/3;display:flex;gap:6px}
+.kpi{background:var(--surface-1);border:1px solid var(--line);border-radius:6px;padding:8px 14px;flex:1}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.kpi .l{color:var(--text-muted);font-size:12px}
+.chart{flex:1;min-height:200px;position:relative}.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+/* profile */
+#pg-prof{grid-template-columns:330px 1fr;grid-template-rows:1fr 1fr;gap:6px;padding:6px}
+#pg-prof>.panel:first-child{grid-row:1/3}
+/* tables */
+#pg-tab{grid-template-columns:240px 1fr;gap:6px;padding:6px}
+.toolbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+td.blob{color:var(--accent);cursor:pointer;text-decoration:underline dotted}
+td.null{color:var(--text-muted);font-style:italic}
+#pg-set{padding:16px;display:none;overflow:auto} #pg-set.on{display:block}
+#pg-set .panel{max-width:820px;margin-bottom:12px} #pg-set .body{padding:10px 14px}
+textarea{width:100%;min-height:80px;font-family:var(--mono)}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:60}
+#modal .panel{width:min(900px,92vw);max-height:85vh}
+#modal pre{margin:0;padding:10px;font:12px var(--mono);white-space:pre-wrap;word-break:break-all}
+.err{color:var(--bad);padding:10px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>FS5D <span>Data Viewer</span></h1>
+    <select id="period" title="Chọn period dữ liệu"></select>
+    <div class="chips" id="pinfo"></div>
+    <div id="langsw" title="Language / Ngôn ngữ"><button data-l="en">EN</button><button data-l="vi">VN</button></div>
+    <div id="themesw">
+      <button data-th="system" title="Giao diện theo hệ thống"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></button>
+      <button data-th="light" title="Giao diện sáng"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button data-th="dark" title="Giao diện tối"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+    </div>
+    <button id="quitbtn" title="Tắt chương trình FS5D Viewer (máy chủ local)">⏻ Thoát</button>
+  </header>
+  <nav id="tabs">
+    <button data-p="map" class="on">Bản đồ lỗi</button>
+    <button data-p="mos" title="Mosaic view: xem ảnh của tất cả lỗi theo bộ lọc của Bản đồ lỗi">Danh sách ảnh</button>
+    <button data-p="stats">Thống kê</button>
+    <button data-p="prof">Profile</button>
+    <button data-p="tab">Bảng dữ liệu</button>
+    <button data-p="set">Cài đặt</button>
+  </nav>
+  <main style="min-height:0;display:grid">
+  <!-- ============ MAP ============ -->
+  <section class="page on" id="pg-map">
+    <div class="panel" id="filters">
+      <h3>Bộ lọc <span class="sp"></span><button id="tcopen" style="font-size:11px;padding:1px 6px;margin-right:4px" title="Bộ lọc nâng cao: chọn Class cho từng loại lỗi (Type × Class), lưu thành bộ lọc có tên">Nâng cao…</button><button id="freset" style="font-size:11px;padding:1px 6px">Đặt lại</button></h3>
+      <div class="scroll">
+        <div id="tcbar"></div>
+        <div class="fsec" id="fsec-type"><label class="t">Loại lỗi (Type) <a href="#" id="tall" class="muted" style="float:right;text-transform:none">tất cả / bỏ</a></label>
+          <div class="flist" id="typelist"></div></div>
+        <div class="fsec" id="fsec-cls"><label class="t">Class <a href="#" id="call" class="muted" style="float:right;text-transform:none">tất cả / bỏ</a></label><div class="classes" id="classlist"></div></div>
+        <div class="fsec"><label class="t">Kích thước (mm)</label>
+          <div class="inrow">≥ <input id="fsize" type="number" step="0.1" min="0" placeholder="0"> <span class="muted">max(W,L)</span></div></div>
+        <div class="fsec"><label class="t">Camera <a href="#" id="camall" class="muted" style="float:right;text-transform:none">tất cả / bỏ</a></label><div class="classes" id="camlist"></div></div>
+        <div class="fsec"><label class="t">Thời gian (HH:MM)</label>
+          <div class="inrow"><input id="ft1" class="hhmm" inputmode="numeric" maxlength="5" placeholder="--:--" title="Giờ bắt đầu, 24h (ví dụ 13:30)"> → <input id="ft2" class="hhmm" inputmode="numeric" maxlength="5" placeholder="--:--" title="Giờ kết thúc, 24h (ví dụ 17:00)"></div>
+          <div class="muted" id="ftrange" style="font-size:11px;margin-top:3px"></div></div>
+        <div class="fsec"><label class="t">Hiển thị trên bản đồ</label>
+          <label class="kn"><input type="checkbox" data-kn="len"><i style="background:#f0dc00"></i><i style="background:#ff8fe8"></i> Dao cắt dọc (ngoài / trong)</label>
+          <label class="kn"><input type="checkbox" data-kn="cross"><i style="background:#ffffff"></i> Dao cắt ngang</label>
+          <label class="kn"><input type="checkbox" data-kn="edge"><i style="background:#e02020"></i><i style="background:#20d020"></i> Mép băng (gross / net)</label></div>
+        <div class="fsec muted" id="fcount"></div>
+      </div>
+    </div>
+    <div class="panel" id="mappanel">
+      <h3>Bản đồ lỗi trên băng kính <span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0" id="mapinfo"></span></h3>
+      <div id="mapwrap">
+        <canvas id="map"></canvas>
+        <div class="maptools"><span id="ymode" style="display:flex;margin-right:6px" title="Đơn vị trục dọc"><button data-m="time" class="primary" style="border-radius:4px 0 0 4px">Trục Y: Giờ</button><button data-m="dist" style="border-radius:0 4px 4px 0">Chiều dài</button></span><label title="Cỡ biểu tượng lỗi trên bản đồ">Cỡ <input type="range" id="symsize" min="2" max="14" step="0.5"><span id="symsizev" style="min-width:22px"></span></label><button id="mzoom" class="on" title="Kéo chuột trái để khoanh vùng cần phóng to">⬚ Zoom vùng</button><button id="mpan" title="Kéo chuột trái để di chuyển bản đồ (chuột phải luôn kéo được)">✋ Kéo</button><button id="zback" title="Quay lại vùng xem trước">↶ Lùi</button><button id="zin" title="Phóng to">＋</button><button id="zout" title="Thu nhỏ">－</button><button id="zall" title="Toàn bộ period">Toàn bộ</button></div><div id="zbox"></div><canvas id="vscroll" title="Thanh cuộn thời gian: kéo khung sáng để di chuyển, bấm vào chỗ khác để nhảy tới đó. Vạch xám = mật độ lỗi."></canvas>
+        <div id="loading"><div id="loadmsg">Đang đọc bảng defect…</div><div class="bar"><i id="loadbar"></i></div></div>
+      </div>
+    </div>
+    <div class="panel" id="detail">
+      <h3>Chi tiết lỗi <span class="sp"></span><span id="dnav"></span></h3>
+      <div class="scroll" id="dbody"><div class="muted" style="padding:12px">Nhấn vào một lỗi trên bản đồ hoặc trong danh sách.</div></div>
+    </div>
+    <div class="panel" id="dlist">
+      <h3>Danh sách lỗi trong vùng xem <span class="sp"></span><button id="dlmin" title="Thu nhỏ / mở rộng danh sách để bản đồ rộng hơn">▾ Thu nhỏ</button><span class="selbar" title="Ctrl + bấm: thêm/bỏ một lỗi · Shift + bấm: chọn liền một dải"></span><button class="xbtn" data-selall="map" title="Chọn tất cả lỗi đang nằm trong vùng xem của bản đồ">Chọn hết vùng xem</button><span class="muted" id="dlcount" style="text-transform:none;letter-spacing:0"></span><button id="dlexport" style="font-size:11px;padding:1px 6px">Xuất CSV (đã lọc)</button></h3>
+      <div class="scroll" id="dlscroll"><div id="dlspacer" style="position:relative"><table class="grid" id="dltable"><thead><tr>
+        <th>DefectId</th><th>Thời gian</th><th>Type</th><th>Class</th><th>CW (mm)</th><th>DW (m)</th><th>W (mm)</th><th>L (mm)</th><th>Area (mm²)</th><th>Cam</th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </section>
+  <!-- ============ STATS ============ -->
+  <!-- ============ MOSAIC ============ -->
+  <section class="page" id="pg-mos">
+    <div class="panel">
+      <h3>Danh sách ảnh (Mosaic) <span class="sp"></span><span class="selbar" title="Ctrl + bấm: thêm/bỏ một lỗi · Shift + bấm: chọn liền một dải"></span><button class="xbtn" data-selall="mos" title="Chọn tất cả lỗi trong lưới (theo bộ lọc)">Chọn hết lưới</button><span class="muted" id="mcount" style="text-transform:none;letter-spacing:0"></span></h3>
+      <div class="toolbar">
+        Kênh: <span id="mchan" style="display:flex"></span>
+        <label class="muted" style="display:flex;align-items:center;gap:4px">Cỡ ô <input type="range" id="msize" min="70" max="320" step="10" style="width:90px"></label>
+        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="mstretch"> Tăng tương phản</label>
+        <label style="display:flex;align-items:center;gap:4px" title="Chỉ hiện các lỗi đang nằm trong vùng xem của Bản đồ lỗi"><input type="checkbox" id="monlyview"> Chỉ vùng xem bản đồ</label>
+        <span style="flex:1"></span>
+      </div>
+      <div id="mstatus"></div>
+      <div id="mgrid"><div id="mspacer"></div></div>
+    </div>
+    <div class="panel">
+      <h3>Ảnh &amp; thông tin lỗi <span class="sp"></span><span class="muted" id="mnav" style="text-transform:none;letter-spacing:0"></span></h3>
+      <div class="scroll" id="mdetail"><div class="muted" style="padding:12px">Chọn một ô ảnh, hoặc chọn một lỗi bên Bản đồ lỗi.</div></div>
+    </div>
+  </section>
+  <section class="page" id="pg-stats">
+    <div class="kpis" id="kpis"></div>
+    <div class="panel"><h3>Xu hướng số lỗi theo thời gian <span class="sp"></span>
+      <select id="tbin" style="text-transform:none"><option value="600">10 phút</option><option value="1800">30 phút</option><option value="3600" selected>1 giờ</option></select></h3>
+      <div class="legend" id="trendleg"></div><div class="chart"><canvas id="trend"></canvas></div></div>
+    <div class="panel"><h3>Phân bố theo bề ngang băng (CW) <span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0">ô 100 mm</span></h3>
+      <div class="legend" id="cwleg"></div><div class="chart"><canvas id="cwhist"></canvas></div></div>
+    <div class="panel" style="grid-column:1/3"><h3>Ma trận Type × Class (theo bộ lọc hiện tại)</h3><div class="scroll"><table class="grid" id="matrix"></table></div></div>
+  </section>
+  <!-- ============ PROFILE ============ -->
+  <section class="page" id="pg-prof">
+    <div class="panel"><h3>Profile <span class="sp"></span><select id="ptable" style="text-transform:none"></select></h3>
+      <div class="scroll"><table class="grid" id="plist"><thead><tr><th>ID</th><th>Thời gian</th><th>Mean</th><th>Min</th><th>Max</th></tr></thead><tbody></tbody></table></div></div>
+    <div class="panel"><h3>Profile theo bề ngang (CW) <span class="sp"></span><span class="muted" id="pinfo2" style="text-transform:none;letter-spacing:0"></span></h3><div class="chart"><canvas id="pchart"></canvas></div></div>
+    <div class="panel"><h3>Xu hướng Mean theo thời gian <span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0">dải mờ = Min…Max</span></h3><div class="chart"><canvas id="ptrend"></canvas></div></div>
+  </section>
+  <!-- ============ TABLES ============ -->
+  <section class="page" id="pg-tab">
+    <div class="panel"><h3>Bảng trong database</h3><div class="scroll"><table class="grid" id="tlist"><thead><tr><th>Bảng</th><th>Số dòng</th><th>Dạng</th></tr></thead><tbody></tbody></table></div></div>
+    <div class="panel">
+      <h3 id="ttitle">Chọn một bảng</h3>
+      <div class="toolbar">
+        Lọc: <select id="fcol"></select>
+        <select id="fop"><option>contains</option><option>=</option><option>!=</option><option>&gt;</option><option>&lt;</option><option>&gt;=</option><option>&lt;=</option></select>
+        <input id="fval" placeholder="giá trị" style="width:160px"><button id="fgo">Lọc</button><button id="fclr">Bỏ lọc</button>
+        <span class="sp" style="flex:1"></span>
+        <button id="pprev">◀</button><span id="ppos" class="muted"></span><button id="pnext">▶</button>
+        <input id="pgo" type="number" min="1" style="width:90px" placeholder="tới dòng"><button id="exp">Xuất CSV</button>
+      </div>
+      <div class="scroll"><table class="grid" id="tgrid"></table></div>
+    </div>
+  </section>
+  <!-- ============ SETTINGS ============ -->
+  <section class="page" id="pg-set">
+    <div class="panel"><h3>Mở mốc thời gian khác</h3><div class="body">
+      <p class="muted">Chọn một thư mục <span class="mono">fs5d_YYYYMMDD_HHMM</span> (chứa các file .frm/.MYD/.MYI). Có thể chọn thư mục cha (ví dụ <span class="mono">5D MySQL</span>) rồi chọn period trong danh sách hiện ra.
+      Các period nằm cạnh nhau cũng có sẵn trong ô chọn period ở thanh trên cùng.</p>
+      <div class="inrow"><button class="primary" id="opick">📂 Chọn thư mục…</button><input id="opath" style="flex:1;width:auto" placeholder="hoặc dán đường dẫn: G:\...\fs5d_20250709_2352"><button id="oopen">Mở</button></div>
+      <div id="oplist" style="margin-top:8px"></div></div></div>
+    <div class="panel"><h3>Thư mục ảnh lỗi (DefectImages)</h3><div class="body">
+      <p class="muted">Database chỉ lưu đường dẫn ảnh trên máy quét (ví dụ <span class="mono">e:\DefectImages\2025\07\9\11\53\{…}_1.bmp</span>), không chứa ảnh.
+      Sao chép thư mục <b>DefectImages</b> từ máy quét rồi chọn nó ở đây (mỗi dòng một thư mục). Không cần giữ nguyên cấu trúc thư mục: tên file ảnh chứa mã GUID duy nhất,
+      nên chương trình tìm được ảnh dù bạn copy cả cây <span class="mono">2025\07\9\…</span>, chỉ một thư mục con, hay gom tất cả vào một thư mục phẳng.
+      <b>Nên chọn thư mục gốc <span class="mono">DefectImages</span></b> (chương trình quét cả thư mục con) thay vì một thư mục giờ cụ thể, để thấy ảnh của mọi giờ.
+      Ngoài ra chương trình tự tìm thư mục <span class="mono">DefectImages</span> nằm cạnh thư mục period.</p>
+      <textarea id="iroots" placeholder="D:\Copy\DefectImages"></textarea>
+      <p><button class="primary" id="ipick">📂 Thêm thư mục…</button> <button id="isave">Lưu</button> <span id="isaved" class="muted"></span></p></div></div>
+    <div class="panel"><h3>Tên kênh ảnh</h3><div class="body">
+      <p class="muted">Mỗi lỗi có 6 ảnh (kênh). Thứ tự mặc định lấy từ việc so ảnh xuất theo từng kênh của DataViewer nhà máy với file .bin của cùng một lỗi:
+      kênh 3 = TDF trùng 99,95% điểm ảnh; các kênh khác khớp theo độ nhiễu và độ tương quan. Nếu máy quét của bạn khác, sửa lại rồi bấm Lưu.</p>
+      <div id="chnames" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+      <p><button class="primary" id="chsave">Lưu</button> <button id="chreset">Khôi phục mặc định</button> <span id="chmsg" class="muted"></span></p></div></div>
+    <div class="panel"><h3>Ký hiệu loại lỗi &amp; màu class (bản đồ lỗi)</h3><div class="body">
+      <p class="muted">Giống FS5D DataViewer của nhà máy: <b>ký hiệu = loại lỗi (Type)</b>, <b>màu = Class</b>. Các ký hiệu đánh dấu <b>✓</b> lấy từ chú thích của DataViewer nhà máy;
+      các ký hiệu <b>tạm</b> là do chương trình tự đặt vì chưa thấy trong DataViewer — hãy chọn lại cho đúng với máy của bạn rồi bấm Lưu.</p>
+      <div style="display:grid;grid-template-columns:1fr 220px;gap:18px">
+        <table class="grid" id="symtable"></table>
+        <table class="grid" id="clstable"></table>
+      </div>
+      <p><button class="primary" id="ssave">Lưu</button> <button id="sreset">Khôi phục mặc định</button> <span id="ssaved" class="muted"></span></p></div></div>
+    <div class="panel"><h3>Tên đặc trưng (features)</h3><div class="body">
+      <p class="muted">Database và file .bin chỉ lưu <b>giá trị</b> của các đặc trưng, không lưu tên. Thêm file danh sách tên (.txt) của nhà máy — mỗi dòng dạng
+      <span class="mono">số = tên</span> (ví dụ <span class="mono">19 = Dist. Length BB</span>) — để phần Đặc trưng hiện đúng tên. Mỗi nhà máy/recipe có thể có danh sách riêng: thêm nhiều file rồi chọn danh sách đang dùng.</p>
+      <p class="muted"><b>Độ lệch</b> = số thứ tự trong danh sách của giá trị đầu tiên. Để trống = tự tính (số tên − số giá trị; với danh sách 583 tên và 564 giá trị là 19 —
+      đã kiểm chứng trên dữ liệu: đường chéo = √(dài²+rộng²) và Hist 1%…99% tăng dần chỉ đúng với độ lệch 19). Danh sách chỉ áp dụng cho khối "FS5D-ImageBlobber" (lỗi có ảnh).</p>
+      <table class="grid" id="fntable"></table>
+      <p><input type="file" id="fnfile" accept=".txt,.csv,text/plain" style="display:none"><button class="primary" id="fnadd">📂 Thêm file .txt…</button> <span id="fnmsg" class="muted"></span></p></div></div>
+    <div class="panel"><h3>Bộ nhớ của chương trình</h3><div class="body">
+      <p class="muted">Các thư mục period chương trình đang nhớ. Ô chọn period ở thanh trên cùng liệt kê các period nằm <b>cạnh</b> period đang mở và cạnh các thư mục dưới đây.
+      Xóa khỏi danh sách chỉ làm chương trình quên đường dẫn, <b>không xóa dữ liệu</b> trên ổ đĩa.</p>
+      <table class="grid" id="memlist"></table>
+      <p><button id="memforget">Quên tất cả</button></p>
+      <p style="margin-top:14px"><b>RAM chương trình đang dùng:</b> <span id="memram" class="mono">–</span> <button id="memfree" style="margin-left:8px">Giải phóng bộ nhớ</button></p>
+      <p class="muted">Bảng dữ liệu được đọc trực tiếp từ file (.MYD). Phần đã đọc được Windows giữ lại như bộ đệm và tính vào RAM của chương trình;
+      chương trình tự trả lại phần này cho Windows sau khoảng 15 giây không thao tác, và chỉ giữ tối đa 2 period trong bộ nhớ.
+      Nút "Giải phóng bộ nhớ" làm việc đó ngay, đóng các period khác và xóa các bảng tra cứu tạm (sẽ tự tạo lại khi cần).</p>
+      <p class="muted" style="margin-top:14px">Chương trình <b>không ghi file nào</b> xuống đĩa: không cache, không file JSON. Dữ liệu đọc từ period chỉ nằm trong bộ nhớ và mất khi tắt chương trình
+      (vì vậy mỗi lần mở một period mất khoảng 10 giây để đọc). Thiết lập (thư mục ảnh, ký hiệu, màu, tên kênh, tên đặc trưng, danh sách trên) được lưu trong Windows Registry của tài khoản:
+      <span class="mono">HKEY_CURRENT_USER\Software\FS5D_Viewer</span>.</p>
+      <p><span id="memmsg" class="muted"></span></p></div></div>
+    <div class="panel"><h3>Xem một file ảnh lỗi .bin</h3><div class="body">
+      <p class="muted">Mở riêng một file <span class="mono">.bin</span> (ảnh 6 kênh của một lỗi, ví dụ file xuất từ DataViewer nhà máy) mà không cần nó nằm trong thư mục ảnh hay thuộc period đang mở.
+      Kết quả hiện ở tab <b>Danh sách ảnh</b>, khung bên phải; nếu lỗi có trong period đang mở thì lỗi đó cũng được chọn trên bản đồ.</p>
+      <div class="inrow"><button class="primary" id="bpick">📂 Chọn file .bin…</button><input id="mbinpath" style="flex:1;width:auto" placeholder="hoặc dán đường dẫn file .bin"><button id="mbinopen">Mở</button></div></div></div>
+  </section>
+  </main>
+</div>
+<div id="tip"></div>
+<div id="modal"><div class="panel"><h3><span id="mtitle"></span><span class="sp"></span><button id="mclose">Đóng</button></h3><div class="scroll" id="mbody"></div></div></div>
+
+<script src="/static/i18n.js"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const css=getComputedStyle(document.documentElement), cv=n=>css.getPropertyValue(n).trim();
+// ---- theme: system / light / dark (saved in the settings, so it survives the own-window mode too) ----
+let THEME='system';
+try{const t=localStorage.getItem('fs5d_theme'); if(t) THEME=t}catch{}
+function applyTheme(t,save){ THEME=['light','dark'].includes(t)?t:'system'; document.documentElement.dataset.theme=THEME;
+  $$('#themesw button').forEach(b=>b.classList.toggle('on',b.dataset.th===THEME));
+  try{localStorage.setItem('fs5d_theme',THEME)}catch{}
+  if(save) api('settings',{theme:THEME}).catch(()=>{});
+  redrawAll() }
+function redrawAll(){ try{ if(typeof drawMap==='function') drawMap(); if(typeof drawStatsIfOn==='function') drawStatsIfOn();
+  if(typeof profState!=='undefined'&&profState.cur&&$('#pg-prof').classList.contains('on')){drawProfile();drawProfTrend()} }catch{} }
+document.documentElement.dataset.theme=THEME;
+matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{ if(THEME==='system') redrawAll() });
+const SLOTS=['--s1','--s2','--s3','--s4','--s5','--s6','--s7'].map(cv), HILITE=cv('--s8'), OTHER=cv('--other');
+const fmt=(v,d=1)=>v==null?'':(+v).toLocaleString(NUMLOC(),{minimumFractionDigits:d,maximumFractionDigits:d});
+const fint=v=>v==null?'':(+v).toLocaleString(NUMLOC());
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,params={}){
+  const u=new URL('/api/'+path,location.origin); for(const[k,v]of Object.entries(params)) if(v!=null) u.searchParams.set(k,v);
+  const r=await fetch(u); if(!r.ok){let e;try{e=(await r.json()).error}catch{e=r.statusText} throw new Error(e)}
+  return path.endsWith('.bin')||path==='defects/bin'?r.arrayBuffer():r.json();
+}
+let P=null; // current period path
+// keep-alive: a --noconsole build quits by itself shortly after every page of it is closed
+setInterval(()=>fetch('/api/ping').catch(()=>{}),10000);
+// own-window mode (pywebview): no browser download bar, so every download goes through a Windows "Save as" dialog
+let APPWIN=false;
+fetch('/api/ping').then(r=>r.json()).then(j=>{APPWIN=!!j.window}).catch(()=>{});
+async function appSave(qs,body){ const r=await fetch('/api/savefile?'+qs,{method:'POST',body}); const j=await r.json();
+  if(j.error){ alert(T('Không lưu được file:')+' '+T(j.error)); return j } return j }
+const _aclick=HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click=function(){
+  if(APPWIN&&this.download&&this.href.startsWith('blob:')){ const name=this.download;
+    fetch(this.href).then(r=>r.blob()).then(b=>appSave('name='+encodeURIComponent(name),b)); return }
+  return _aclick.call(this) };
+document.getElementById('quitbtn').addEventListener('click',async()=>{
+  if(!confirm(T('Tắt chương trình FS5D Viewer?'))) return;
+  try{ await fetch('/api/quit') }catch{}
+  document.body.innerHTML='<div style="padding:40px;font:16px sans-serif;color:#ccc;background:#1b1d21;height:100vh">'+
+    T('FS5D Viewer đã tắt. Bạn có thể đóng tab này.')+'</div>' });
+const S={meta:null,n:0,cols:null,mask:null,order:null,typeColor:[],typeOn:[],classOn:{},hilite:new Set(),
+  view:{y0:0,y1:1,x0:-2100,x1:2100},sel:-1,visible:[],edges:null,typeCount:[],ymode:'time',flipX:true,symR:5.5,dragMode:'zoom',hist:[]};
+try{const v=parseFloat(localStorage.getItem('fs5d_symR')); if(v>=2&&v<=14) S.symR=v}catch{}
+const yArr=()=>S.ymode==='time'?S.cols.t:S.cols.dw;
+function fullView(){const m=S.ymode==='time'?S.tmax+1:S.ymax+1;return {y0:0,y1:m,x0:S.xr[0],x1:S.xr[1]}}
+function clock(sec,secs){return new Date((S.meta.t0+sec)*1000).toLocaleTimeString(DTLOC(),secs?{hour12:false}:{hour:'2-digit',minute:'2-digit',hour12:false})}
+function timeStep(range,target){const st=[1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,10800];const raw=range/target;return st.find(x=>x>=raw)||10800}
+function setYMode(m){ if(!S.meta||m===S.ymode) return; const v=S.view;
+  // keep the same stretch of ribbon in view: map the view edges through the defects found there
+  const o=S.order, n=o.length, wasFull=v.y0<=0&&v.y1>=fullView().y1-1;
+  const a=o[Math.min(n-1,lowerBound(v.y0))], b=o[Math.max(0,lowerBound(v.y1)-1)];
+  S.ymode=m; S.order=S.orders[m]; const dst=yArr(), full=fullView();
+  S.view=wasFull?full:{...v,y0:Math.min(dst[a],dst[b]),y1:Math.max(dst[a],dst[b])};
+  if(!(S.view.y1-S.view.y0>(m==='time'?2:0.05))) S.view={...v,y0:full.y0,y1:full.y1};
+  $$('#ymode button').forEach(x=>x.classList.toggle('primary',x.dataset.m===m)); drawMap()}
+
+// ---------------- tabs ----------------
+$$('#tabs button').forEach(b=>b.onclick=()=>{
+  $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  $$('.page').forEach(p=>p.classList.toggle('on',p.id==='pg-'+b.dataset.p));
+  // one shared filter panel: it moves to whichever of Map / Mosaic is shown, so both always use the same filter
+  if(b.dataset.p==='map'||b.dataset.p==='mos') $('#pg-'+b.dataset.p).prepend($('#filters'));
+  if(b.dataset.p==='set') api('memory').then(showMemory).catch(()=>{});
+  if(b.dataset.p==='stats') drawStats(); if(b.dataset.p==='map') drawMap(); if(b.dataset.p==='mos') openMosaic();
+  if(b.dataset.p==='prof'){ initProfiles(); if(profState.cur){drawProfile();drawProfTrend()} } if(b.dataset.p==='tab') initTables();
+});
+
+// ---------------- period ----------------
+async function init(){
+  const pr=await api('periods',{p:P}); const sel=$('#period'); sel.innerHTML='';
+  pr.periods.forEach(p=>sel.add(new Option(p.name,p.path)));
+  P=P||pr.default; sel.value=P; if(pr.channel_names) applyChNames(pr.channel_names); if(pr.default_types) DEFAULT_TYPES=pr.default_types; if(pr.theme&&pr.theme!==THEME) applyTheme(pr.theme,false); if(pr.dlmin) setDlMin(true,false); TC.presets=pr.tc_presets||{}; TC.active=pr.tc_active&&TC.presets[pr.tc_active]?pr.tc_active:null; $('#iroots').value=(pr.image_roots||[]).join('\n'); STYLE=pr.style||STYLE;
+  sel.onchange=()=>openPeriod(sel.value);
+  if(!P){ // first start (e.g. the .exe on a new PC): no period yet -> Settings
+    $('#loadmsg').textContent=T('Chưa chọn period dữ liệu. Vào Cài đặt → Mở mốc thời gian khác.'); $('#loadbar').style.width='0';
+    $('#tabs [data-p=set]').click(); return }
+  openPeriod(P);
+}
+async function openPeriod(path){
+  MSEL.clear(); SEL_ANCHOR=null; updateSelBars();
+  P=path; S.meta=null; S.sel=-1; tabState.loaded=false; profState.loaded=false;
+  $('#loading').style.display='flex'; $('#dbody').innerHTML='<div class="muted" style="padding:12px">Nhấn vào một lỗi trên bản đồ hoặc trong danh sách.</div>';
+  try{
+    const sm=await api('summary',{p:P}); S.summary=sm;
+    if($('#pg-tab').classList.contains('on')) initTables();
+  }catch(e){$('#loadmsg').textContent='Lỗi: '+e.message;return}
+  for(;;){
+    const st=await api('defects/status',{p:P});
+    if(st.state==='ready'){S.meta=st.meta;break}
+    if(st.state==='error'){$('#loadmsg').textContent='Lỗi đọc defect: '+st.error;return}
+    $('#loadmsg').textContent=`Đang đọc bảng defect… ${Math.round(st.progress*100)}% (lần đầu mất ~10 giây, sau đó dùng cache)`;
+    $('#loadbar').style.width=(st.progress*100)+'%'; await new Promise(r=>setTimeout(r,400));
+  }
+  const buf=await api('defects/bin',{p:P}); const n=S.meta.n; let o=0;
+  const take=(T,sz)=>{const a=new T(buf,o,n);o+=n*sz;return a};
+  S.n=n; S.cols={id:take(Int32Array,4),t:take(Float32Array,4),cw:take(Float32Array,4),dw:take(Float32Array,4),w:take(Float32Array,4),l:take(Float32Array,4),area:take(Float32Array,4),
+    type:take(Uint8Array,1),cls:take(Uint8Array,1),cam:take(Uint8Array,1),side:take(Uint8Array,1)};
+  try{const wp=await api('webposition',{p:P}); S.edges=wp.rows.map(r=>[ (r[0]-S.meta.dw0_mm)/1000, r[1],r[2],r[3],r[4], r[8]?new Date(r[8].replace(' ','T')).getTime()/1000-S.meta.t0:null]).filter(r=>r[0]>=-1).sort((a,b)=>a[0]-b[0]);}catch{S.edges=null}
+  // knives: length cuts (outer + inner, from webposition) and cross cuts (webevent 'Cross Cut')
+  try{ const k=await api('cuts',{p:P}), tr=t=>t?new Date(t.replace(' ','T')).getTime()/1000-S.meta.t0:null, dm=y=>(y-S.meta.dw0_mm)/1000;
+    S.cuts={len:k.length.map(r=>[dm(r[0]),tr(r[1]),r[2],r[3],r[4]||[]]).filter(r=>r[0]>=-1).sort((a,b)=>a[0]-b[0]),
+            cross:k.cross.map(r=>[dm(r[0]),tr(r[1]),r[2],r[1]]).filter(r=>r[0]>=-1)} }catch{S.cuts=null}
+  setupDefects(); $('#loading').style.display='none';
+}
+
+function setupDefects(){
+  const c=S.cols,n=S.n,T=S.meta.types.length;
+  S.typeCount=new Array(T).fill(0); const clsSet=new Map(), camSet=new Set();
+  let ymax=0,xmin=1e9,xmax=-1e9;
+  for(let i=0;i<n;i++){S.typeCount[c.type[i]]++; clsSet.set(c.cls[i],(clsSet.get(c.cls[i])||0)+1); camSet.add(c.cam[i]);
+    if(c.dw[i]>ymax)ymax=c.dw[i]; if(c.cw[i]<xmin)xmin=c.cw[i]; if(c.cw[i]>xmax)xmax=c.cw[i];}
+  S.ymax=ymax; S.xr=[Math.floor(Math.min(xmin,-1900)/100)*100-100, Math.ceil(Math.max(xmax,1900)/100)*100+100];
+  // colour by entity: slots to the 7 most frequent types (fixed for this period)
+  const rank=[...S.typeCount.keys()].sort((a,b)=>S.typeCount[b]-S.typeCount[a]);
+  S.typeSlot=new Array(T).fill(-1); rank.slice(0,7).forEach((t,k)=>S.typeSlot[t]=k);
+  S.typeRank=rank; applyDefaultTypes(); S.hilite=new Set();
+  S.classes=[...clsSet.keys()].sort((a,b)=>a-b); S.classOn={}; S.classes.forEach(k=>S.classOn[k]=true); S.classCount=clsSet;
+  // 255 = Camera -1 (no camera): not offered as a choice; those defects show only while every camera is ticked
+  S.cams=[...camSet].filter(k=>k!==255).sort((a,b)=>a-b); S.camOn={}; S.cams.forEach(k=>S.camOn[k]=true);
+  S.camCount=new Map(); for(let i=0;i<n;i++) S.camCount.set(c.cam[i],(S.camCount.get(c.cam[i])||0)+1);
+  const mk=a=>{const o=new Uint32Array(n);for(let i=0;i<n;i++)o[i]=i;return o.sort((x,y)=>a[x]-a[y])};
+  S.orders={dist:mk(c.dw),time:mk(c.t)}; S.order=S.orders[S.ymode];
+  let tm=0; for(let i=0;i<n;i++) if(c.t[i]>tm) tm=c.t[i]; S.tmax=tm;
+  renderPeriodChips();
+  S.view=fullView();
+  $('#ftrange').textContent=`Period: ${clock(0)} – ${clock(S.tmax)} (24h)`;
+  buildFilterUI(); applyFilter(); buildStyleUI();
+}
+function renderPeriodChips(){ if(!S.meta) return;
+  const t0=new Date(S.meta.t0*1000), t1=new Date((S.meta.t0+S.tmax)*1000);
+  $('#pinfo').innerHTML=`<span class="chip">Bắt đầu <b>${t0.toLocaleString(DTLOC())}</b></span><span class="chip">Kết thúc <b>${t1.toLocaleString(DTLOC())}</b></span>
+    <span class="chip">Chiều dài <b>${fmt(S.ymax/1000,2)} km</b></span><span class="chip">Tổng lỗi <b>${fint(S.n)}</b></span><span class="chip">MySQL <b>${S.summary.mysql_version}</b></span>` }
+// defect types switched on when a period is opened (and by "Đặt lại"); the others are picked by the user
+const DEFAULT_ON_TYPES=['Bubble','Stone','Knot','Void','Bubble (non distorting)','Top_Tin','Tin Stain','Tin Oxide','Tin (Bottom)'];
+let DEFAULT_TYPES=DEFAULT_ON_TYPES.slice();
+function applyDefaultTypes(){ if(!S.meta) return; const on=new Set(DEFAULT_TYPES.map(x=>x.toLowerCase()));
+  S.typeOn=S.meta.types.map(n=>on.has((n||'').toLowerCase()));
+  if(!S.typeOn.some(x=>x)) S.typeOn.fill(true) }      // none of them in this period: show everything rather than an empty map
+async function saveDefaultTypes(list){ const r=await api('settings',{default_types:JSON.stringify(list)}); DEFAULT_TYPES=r.default_types||DEFAULT_ON_TYPES.slice() }
+function typeColor(t){ if(S.hilite.has(t)) return HILITE; const s=S.typeSlot[t]; return s>=0?SLOTS[s]:OTHER; }
+
+// ---------------- plant DataViewer style: symbol = defect type, colour = class ----------------
+const DEFAULT_CLASS_COLORS={0:'#c0c0c0',1:'#ffffff',2:'#00ffff',3:'#800000',4:'#00ff00',5:'#ffff00',6:'#0000ff',7:'#ff00ff',8:'#ff0000',9:'#ff0000',10:'#ff0000'};
+// Read from the plant FS5D DataViewer legend (screenshot 17.11.2026). Other types were not in that legend:
+// they get placeholder symbols that the user can change in Settings.
+const CONFIRMED_SYMBOLS={'Bubble':'circle','Bubble (non distorting)':'ring','Knot':'diamondO','Point Defect':'square','Stone':'plus',
+  'Tin (Bottom)':'hourglassO','Tin (Top)':'hourglass','Tin_oxide':'xfill','Tin Oxide':'xfill','Top_Tin':'triangle','Void':'flower'};
+const PLACEHOLDER_SYMBOLS={'Dirt':'asterisk','Optic Automotive':'squareO','Optic Fineline':'barV','Optic Zebra':'barH','Optical Line':'x',
+  'Overlapping Defect':'star','Artifact':'triangleDown','Airflow':'triangleO','Rollermark':'diamond','Tin Stain':'ringDot','Unidentified':'dot','Processing':'dot'};
+const SYMBOL_NAMES={circle:'Tròn đặc',ring:'Tròn rỗng',ringDot:'Tròn có chấm',square:'Vuông đặc',squareO:'Vuông rỗng',diamond:'Thoi đặc',diamondO:'Thoi rỗng',
+  triangle:'Tam giác đặc',triangleO:'Tam giác rỗng',triangleDown:'Tam giác ngược',plus:'Chữ thập đặc',x:'Chữ X mảnh',xfill:'Chữ X đặc',
+  hourglass:'Đồng hồ cát đặc',hourglassO:'Đồng hồ cát rỗng',flower:'Hoa 4 cánh',asterisk:'Dấu sao *',star:'Ngôi sao',barV:'Vạch dọc',barH:'Vạch ngang',dot:'Chấm nhỏ'};
+const MAP_BG='#6b6b6b', MAP_ROI='#8a8a8a', NEUTRAL_SYM='#e8e8e8';
+let STYLE={symbols:{},class_colors:{}};
+function classColor(k){ k=Math.min(k,10); return STYLE.class_colors[k]||DEFAULT_CLASS_COLORS[k]||'#c0c0c0' }
+function typeSymbol(t){ const n=S.meta.types[t]; return STYLE.symbols[n]||CONFIRMED_SYMBOLS[n]||PLACEHOLDER_SYMBOLS[n]||'dot' }
+function symbolByName(n){ return STYLE.symbols[n]||CONFIRMED_SYMBOLS[n]||PLACEHOLDER_SYMBOLS[n]||'dot' }
+function drawSym(ctx,sym,x,y,r,col){
+  ctx.fillStyle=col; ctx.strokeStyle=col; ctx.lineWidth=Math.max(1.5,r*0.32); ctx.lineJoin='miter'; ctx.lineCap='butt';
+  const P=pts=>{ctx.beginPath();pts.forEach(([a,b],k)=>k?ctx.lineTo(x+a*r,y+b*r):ctx.moveTo(x+a*r,y+b*r));ctx.closePath()};
+  switch(sym){
+    case 'circle': ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();break;
+    case 'ring': ctx.beginPath();ctx.arc(x,y,r*0.85,0,7);ctx.stroke();break;
+    case 'ringDot': ctx.beginPath();ctx.arc(x,y,r*0.85,0,7);ctx.stroke();ctx.beginPath();ctx.arc(x,y,r*0.3,0,7);ctx.fill();break;
+    case 'square': ctx.fillRect(x-r*0.9,y-r*0.9,r*1.8,r*1.8);break;
+    case 'squareO': ctx.strokeRect(x-r*0.8,y-r*0.8,r*1.6,r*1.6);break;
+    case 'diamond': P([[0,-1.1],[1.1,0],[0,1.1],[-1.1,0]]);ctx.fill();break;
+    case 'diamondO': P([[0,-1],[1,0],[0,1],[-1,0]]);ctx.stroke();break;
+    case 'triangle': P([[0,-1.05],[1,0.8],[-1,0.8]]);ctx.fill();break;
+    case 'triangleO': P([[0,-0.95],[0.9,0.7],[-0.9,0.7]]);ctx.stroke();break;
+    case 'triangleDown': P([[0,1.05],[1,-0.8],[-1,-0.8]]);ctx.fill();break;
+    case 'plus': P([[-.35,-1],[.35,-1],[.35,-.35],[1,-.35],[1,.35],[.35,.35],[.35,1],[-.35,1],[-.35,.35],[-1,.35],[-1,-.35],[-.35,-.35]]);ctx.fill();break;
+    case 'x': ctx.lineWidth=Math.max(1.5,r*0.25);ctx.beginPath();ctx.moveTo(x-r*.8,y-r*.8);ctx.lineTo(x+r*.8,y+r*.8);ctx.moveTo(x+r*.8,y-r*.8);ctx.lineTo(x-r*.8,y+r*.8);ctx.stroke();break;
+    case 'xfill': P([[-1,-1],[-.45,-1],[0,-.45],[.45,-1],[1,-1],[1,-.45],[.45,0],[1,.45],[1,1],[.45,1],[0,.45],[-.45,1],[-1,1],[-1,.45],[-.45,0],[-1,-.45]]);ctx.fill();break;
+    case 'hourglass': P([[-1,-1],[1,-1],[-1,1],[1,1]]);ctx.fill();break;
+    case 'hourglassO': ctx.lineWidth=Math.max(1.3,r*0.22);P([[-.9,-.9],[.9,-.9],[-.9,.9],[.9,.9]]);ctx.stroke();break;
+    case 'flower': for(const [a,b] of [[0,-.58],[.58,0],[0,.58],[-.58,0]]){ctx.beginPath();ctx.arc(x+a*r,y+b*r,r*0.42,0,7);ctx.fill()} break;
+    case 'asterisk': ctx.lineWidth=Math.max(1.4,r*0.22);ctx.beginPath();for(let k=0;k<4;k++){const an=k*Math.PI/4;ctx.moveTo(x-Math.cos(an)*r,y-Math.sin(an)*r);ctx.lineTo(x+Math.cos(an)*r,y+Math.sin(an)*r)}ctx.stroke();break;
+    case 'star': ctx.beginPath();for(let k=0;k<10;k++){const an=-Math.PI/2+k*Math.PI/5,rr=k%2?r*0.45:r*1.1;k?ctx.lineTo(x+Math.cos(an)*rr,y+Math.sin(an)*rr):ctx.moveTo(x+Math.cos(an)*rr,y+Math.sin(an)*rr)}ctx.closePath();ctx.fill();break;
+    case 'barV': ctx.fillRect(x-r*0.25,y-r,r*0.5,r*2);break;
+    case 'barH': ctx.fillRect(x-r,y-r*0.25,r*2,r*0.5);break;
+    default: ctx.beginPath();ctx.arc(x,y,r*0.5,0,7);ctx.fill();
+  }
+}
+const _iconCache=new Map();
+function symIconSrc(sym,col,size=16){ const k=sym+col+size; let u=_iconCache.get(k); if(u) return u;
+  const cvs=document.createElement('canvas'),d=2; cvs.width=cvs.height=size*d; const ctx=cvs.getContext('2d'); ctx.scale(d,d);
+  ctx.fillStyle=MAP_ROI; ctx.beginPath(); ctx.roundRect?ctx.roundRect(0,0,size,size,3):ctx.rect(0,0,size,size); ctx.fill();
+  drawSym(ctx,sym,size/2,size/2,size*0.33,col); u=cvs.toDataURL(); _iconCache.set(k,u); return u }
+function symIcon(sym,col,size=16){ return `<img class="sym" src="${symIconSrc(sym,col,size)}" width="${size}" height="${size}" alt="">` }
+function defectIcon(i,size=16){ return symIcon(typeSymbol(S.cols.type[i]),classColor(S.cols.cls[i]),size) }
+
+// ---------------- filters ----------------
+function buildFilterUI(){
+  const tl=$('#typelist'); tl.innerHTML='';
+  S.typeRank.forEach(t=>{
+    const d=document.createElement('div'); d.className='frow';
+    d.innerHTML=`<input type="checkbox" ${S.typeOn[t]?'checked':''}>${symIcon(typeSymbol(t),NEUTRAL_SYM)}<span class="nm" title="${esc(S.meta.types[t])}">${esc(S.meta.types[t]||'(trống)')}</span><span class="ct">${fint(S.typeCount[t])}</span>`;
+    d.querySelector('input').onchange=e=>{S.typeOn[t]=e.target.checked;applyFilter()};
+    d.querySelector('.nm').onclick=()=>{const cb=d.querySelector('input');cb.checked=!cb.checked;S.typeOn[t]=cb.checked;applyFilter()};
+    tl.appendChild(d);
+  });
+  const cl=$('#classlist'); cl.innerHTML='';
+  S.classes.forEach(k=>{const l=document.createElement('label');l.title=fint(S.classCount.get(k))+' lỗi';
+    l.innerHTML=`<input type="checkbox" ${S.classOn[k]?'checked':''}><i class="csw" style="background:${classColor(k)}"></i>${k}`; l.querySelector('input').onchange=e=>{S.classOn[k]=e.target.checked;applyFilter()}; cl.appendChild(l)});
+  const cm=$('#camlist'); cm.innerHTML='';
+  S.cams.forEach(k=>{const l=document.createElement('label');l.title=fint(S.camCount.get(k)||0)+' lỗi';
+    l.innerHTML=`<input type="checkbox" ${S.camOn[k]?'checked':''}>Cam ${k}`; l.querySelector('input').onchange=e=>{S.camOn[k]=e.target.checked;applyFilter()}; cm.appendChild(l)});
+  buildLegend('#maplegend');
+}
+function buildLegend(sel){
+  if(!$(sel)) return;   // map legend removed: the filter panel already shows symbols and class colours
+  const el=$(sel); const types=S.typeRank.filter(t=>S.typeOn[t]), cls=S.classes.filter(k=>S.classOn[k]);
+  el.innerHTML='<span class="muted">Màu = Class:</span>'+cls.map(k=>`<span><i class="csw" style="background:${classColor(k)}"></i>${k}</span>`).join('')
+    +'<span class="muted" style="margin-left:10px">Ký hiệu = Type:</span>'+(types.length?'':'<span class="muted">(chưa chọn loại nào)</span>')
+    +types.map(t=>`<span>${symIcon(typeSymbol(t),NEUTRAL_SYM)}${esc(S.meta.types[t])}</span>`).join('');
+}
+$('#tall').onclick=e=>{e.preventDefault();const all=!S.typeOn.every(x=>x);S.typeOn.fill(all);buildFilterUI();applyFilter()};
+$('#call').onclick=e=>{e.preventDefault();const all=!Object.values(S.classOn).every(x=>x);for(const k in S.classOn)S.classOn[k]=all;buildFilterUI();applyFilter()};
+$('#camall').onclick=e=>{e.preventDefault();const all=!Object.values(S.camOn).every(x=>x);for(const k in S.camOn)S.camOn[k]=all;buildFilterUI();applyFilter()};
+['#fsize','#ft1','#ft2'].forEach(s=>$(s).addEventListener('input',()=>applyFilter()));
+$('#freset').onclick=()=>{if(TC.active)tcSetActive(null);applyDefaultTypes();for(const k in S.classOn)S.classOn[k]=true;for(const k in S.camOn)S.camOn[k]=true;S.hilite.clear();$('#fsize').value='';$('#ft1').value='';$('#ft2').value='';buildFilterUI();applyFilter()};
+// 24h "HH:MM" (also "H", "HH", "HHMM", "H:MM") -> seconds of day, or null if empty/invalid
+function parseHHMM(v){ v=(v||'').trim(); if(!v) return null;
+  const m=v.match(/^(\d{1,2})(?::(\d{0,2})|(\d{2}))?$/); if(!m) return NaN;
+  const h=+m[1], mi=+((m[2]??m[3])||0); return h<24&&mi<60?h*3600+mi*60:NaN }
+// format what is being typed: digits only -> "HH:MM", colon after the hour digits.
+// "2301" -> 23:01 (never "2:301"); if the first two digits cannot be an hour ("930") the hour has one digit -> 9:30
+function formatHHMM(raw){ const v=raw.replace(/[^\d:]/g,'');
+  if(v.includes(':')){ const [h,...rest]=v.split(':'); return h.slice(0,2)+':'+rest.join('').slice(0,2) }
+  const d=v.slice(0,4); if(d.length<2) return d;
+  const hl=(+d.slice(0,2)>23)?1:2;            // hour digits
+  return d.length<=hl?d:d.slice(0,hl)+':'+d.slice(hl,hl+2) }
+// clock time -> seconds from period start. A period can span midnight, so the same clock time may fall on
+// two days: take the occurrence closest to the period [0, tmax] (e.g. 11:00 in an 11:53-23:53 period = just before it starts).
+function hhmmToRel(sec){ if(sec==null||isNaN(sec)) return null; const d=new Date(S.meta.t0*1000);
+  const base=sec-(d.getHours()*3600+d.getMinutes()*60+d.getSeconds()), dist=x=>x<0?-x:x>S.tmax?x-S.tmax:0;
+  return [base-86400,base,base+86400].reduce((a,b)=>dist(b)<dist(a)?b:a) }
+function readTimeFilter(id){ const el=$(id), s=parseHHMM(el.value); el.classList.toggle('bad',Number.isNaN(s)); return hhmmToRel(s) }
+// typing "1330" becomes "13:30"; on leaving the box "9" becomes "09:00"
+$$('input.hhmm').forEach(el=>{
+  el.addEventListener('input',e=>{
+    // deleting: leave the text as the user edits it (re-formatting would put back the colon they just removed)
+    if(e.inputType&&e.inputType.startsWith('delete')) return;
+    const f=formatHHMM(el.value); if(f!==el.value) el.value=f});
+  el.addEventListener('blur',()=>{const s=parseHHMM(el.value); if(s!=null&&!isNaN(s)){el.value=String(Math.floor(s/3600)).padStart(2,'0')+':'+String(s/60%60).padStart(2,'0'); applyFilter()}})});
+function applyFilter(){
+  const c=S.cols,n=S.n,m=S.mask=new Uint8Array(n); S.maskVer=(S.maskVer||0)+1;
+  const smin=parseFloat($('#fsize').value)||0, t1=readTimeFilter('#ft1'); let t2=readTimeFilter('#ft2');
+  if(t1!=null&&t2!=null&&t2<t1) t2+=86400;     // e.g. 23:01 -> 09:30 runs through midnight
+  // camera filter is off while every camera is ticked (then defects without camera are kept too)
+  const camAll=Object.values(S.camOn).every(x=>x), camOk=new Uint8Array(256); for(const k in S.camOn) if(S.camOn[k]) camOk[k]=1;
+  const tcA=tcAllow(); showTcBar();
+  let cnt=0;
+  for(let i=0;i<n;i++){
+    if(tcA){ const a=tcA[c.type[i]]; if(!a||!a.has(c.cls[i])) continue }
+    else if(!S.typeOn[c.type[i]]||!S.classOn[c.cls[i]]) continue;
+    if(smin&&Math.max(c.w[i],c.l[i])<smin) continue;
+    if(!camAll&&!camOk[c.cam[i]]) continue;
+    if(t1!=null&&c.t[i]<t1) continue; if(t2!=null&&c.t[i]>t2+59) continue;
+    m[i]=1;cnt++;
+  }
+  buildLegend('#maplegend');
+  S.fcount=cnt; $('#fcount').innerHTML=`Đang hiển thị <b style="color:var(--text-primary)">${fint(cnt)}</b> / ${fint(n)} lỗi`;
+  drawMap(); drawStatsIfOn(); mosaicDirty();
+}
+
+// ---------------- advanced filter: Type x Class grid (like "Types - Classes" of the plant Data Viewer) ----------------
+// A preset is {typeName: [class, ...]} keyed by NAME, so it works for every period. While a preset is active it
+// replaces the Type and Class tick boxes: a defect is shown only if its (Type, Class) cell is ticked.
+const TC={presets:{},active:null};
+function tcAllow(){ const pr=TC.active&&TC.presets[TC.active]; if(!pr||!S.meta) return null;
+  const low={}; for(const k in pr) low[k.toLowerCase()]=pr[k];
+  return S.meta.types.map(n=>{const cl=low[(n||'').toLowerCase()]; return cl&&cl.length?new Set(cl.map(Number)):null}) }
+function showTcBar(){ const on=!!(TC.active&&TC.presets[TC.active]), b=$('#tcbar');
+  b.style.display=on?'flex':'none'; $('#fsec-type').classList.toggle('tcoff',on); $('#fsec-cls').classList.toggle('tcoff',on);
+  if(!on){b.innerHTML='';return}
+  b.innerHTML=`<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(T('Bộ lọc nâng cao'))}: <b>${esc(TC.active)}</b></span><span style="white-space:nowrap"><button id="tcedit">${esc(T('Sửa'))}</button><button id="tcoff">${esc(T('Tắt'))}</button></span>`;
+  $('#tcedit').onclick=()=>openTcEditor(TC.active); $('#tcoff').onclick=()=>{tcSetActive(null);applyFilter()} }
+async function tcSave(){ const r=await fetch('/api/settings',{method:'POST',body:JSON.stringify({tc_presets:JSON.stringify(TC.presets),tc_active:TC.active||''})});
+  if(!r.ok) alert(T('Không lưu được bộ lọc')) }
+function tcSetActive(name){ TC.active=name; api('settings',{tc_active:name||''}).catch(()=>{}) }
+function tcClassCols(){ const s=new Set([0,1,2,3,4,5,6,7,8,9,10]); (S.classes||[]).forEach(k=>s.add(+k));
+  for(const n in TC.presets) for(const t in TC.presets[n]) TC.presets[n][t].forEach(c=>s.add(+c));
+  return [...s].filter(x=>!isNaN(x)).sort((a,b)=>a-b) }
+// grid being edited: Map typeName -> Set(class)
+function tcFromPreset(pr){ const m=new Map(); for(const t in pr||{}) m.set(t,new Set(pr[t].map(Number))); return m }
+function tcFromSimple(){ const m=new Map(), cls=S.classes.filter(k=>S.classOn[k]).map(Number);
+  S.meta.types.forEach((n,t)=>{ if(n&&S.typeOn[t]) m.set(n,new Set(cls)) }); return m }
+function openTcEditor(name){
+  if(!S.meta) return;
+  let cur=name&&TC.presets[name]?name:null, grid=cur?tcFromPreset(TC.presets[cur]):tcFromSimple(), dirty=false;
+  const cols=tcClassCols();
+  // every type of this period (A-Z, like the plant viewer) + types that only exist in the preset
+  const cnt={}; S.meta.types.forEach((n,t)=>{ if(n) cnt[n]=(cnt[n]||0)+S.typeCount[t] });
+  const typeNames=()=>{ const s=new Set(Object.keys(cnt)); grid.forEach((_,k)=>s.add(k));
+    return [...s].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'})) };
+  openModal(T('Bộ lọc nâng cao — Type × Class'),`
+    <div class="inrow" style="padding:8px 10px;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line)">
+      <select id="tcsel" style="min-width:220px"></select>
+      <button id="tcnew">${esc(T('Mới…'))}</button><button id="tcren">${esc(T('Đổi tên…'))}</button><button id="tcdel">${esc(T('Xóa'))}</button>
+      <span class="sp" style="flex:1"></span>
+      <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="tcz"> ${esc(T('Chỉ loại có trong period'))}</label>
+    </div>
+    <div style="overflow:auto;max-height:calc(85vh - 150px);padding:6px 10px"><table id="tcgrid"></table></div>
+    <div class="inrow" style="padding:8px 10px;gap:6px;border-top:1px solid var(--line)">
+      <span class="muted" id="tcmsg" style="flex:1"></span>
+      <button id="tcsaveonly">${esc(T('Lưu'))}</button><button class="primary" id="tcapply">${esc(T('Lưu & áp dụng'))}</button>
+    </div>`);
+  const sel=$('#tcsel');
+  function fillSel(){ sel.innerHTML=''; sel.add(new Option(T('(bộ lọc chưa lưu)'),''));
+    Object.keys(TC.presets).sort().forEach(n=>sel.add(new Option(n+(n===TC.active?'  ✓':''),n))); sel.value=cur||'';
+    $('#tcren').disabled=$('#tcdel').disabled=!cur }
+  function render(){
+    const only=$('#tcz').checked, names=typeNames().filter(n=>!only||cnt[n]);
+    const hdr=cols.map(k=>`<th>Cl ${k}</th>`).join('');
+    const btns=(kind,cls,lab)=>cols.map(k=>`<th><button class="${cls}" data-${kind}="${k}">${lab}</button></th>`).join('');
+    $('#tcgrid').innerHTML=`<thead><tr><th>Type Name</th><th></th><th>${esc(T('Số lỗi'))}</th><th></th><th></th>${hdr}</tr></thead><tbody>
+      <tr><td colspan="5" style="text-align:left"><button data-all="1">${esc(T('Tích hết'))}</button></td>${btns('cf','', T('Tích'))}</tr>
+      <tr><td colspan="5" style="text-align:left"><button class="er" data-all="0">${esc(T('Bỏ tích hết'))}</button></td>${btns('ce','er',T('Bỏ tích'))}</tr>
+      ${names.map(n=>{const g=grid.get(n), t=S.meta.types.findIndex(x=>x===n);
+        return `<tr data-t="${esc(n)}"><td class="nm${cnt[n]?'':' z'}" title="${esc(n)}">${esc(n)}</td><td>${t>=0?symIcon(typeSymbol(t),NEUTRAL_SYM):''}</td><td class="ct">${cnt[n]?fint(cnt[n]):''}</td>
+          <td><button data-rf="1">${esc(T('Tích'))}</button></td><td><button class="er" data-rf="0">${esc(T('Bỏ tích'))}</button></td>
+          ${cols.map(k=>`<td><input type="checkbox" data-c="${k}" ${g&&g.has(k)?'checked':''}></td>`).join('')}</tr>`}).join('')}</tbody>`;
+    count() }
+  function count(){ let n=0; for(let i=0;i<S.n;i++){const g=grid.get(S.meta.types[S.cols.type[i]]); if(g&&g.has(+S.cols.cls[i])) n++}
+    $('#tcmsg').textContent=T('Bộ lọc này giữ')+` ${fint(n)} / ${fint(S.n)} `+T('lỗi của period')+(dirty?' · '+T('chưa lưu'):'') }
+  const setCell=(n,k,on)=>{ let g=grid.get(n); if(!g){g=new Set();grid.set(n,g)} on?g.add(k):g.delete(k); if(!g.size) grid.delete(n) };
+  const visible=()=>[...$$('#tcgrid tr[data-t]')].map(r=>r.dataset.t);
+  $('#tcgrid').onclick=e=>{ const b=e.target.closest('button'); const cb=e.target.closest('input[data-c]');
+    if(cb){ setCell(cb.closest('tr').dataset.t,+cb.dataset.c,cb.checked); dirty=true; count(); return }
+    if(!b) return;
+    if(b.dataset.all!=null) visible().forEach(n=>cols.forEach(k=>setCell(n,k,b.dataset.all==='1')));
+    else if(b.dataset.cf!=null||b.dataset.ce!=null){ const k=+(b.dataset.cf??b.dataset.ce); visible().forEach(n=>setCell(n,k,b.dataset.cf!=null)) }
+    else if(b.dataset.rf!=null){ const n=b.closest('tr').dataset.t; cols.forEach(k=>setCell(n,k,b.dataset.rf==='1')) }
+    dirty=true; render() };
+  $('#tcz').onchange=render;
+  sel.onchange=()=>{ if(dirty&&!confirm(T('Bỏ các thay đổi chưa lưu?'))){sel.value=cur||'';return}
+    cur=sel.value||null; grid=cur?tcFromPreset(TC.presets[cur]):tcFromSimple(); dirty=false; fillSel(); render() };
+  const ask=(msg,def)=>{ const v=(prompt(T(msg),def||'')||'').trim(); return v||null };
+  const toObj=()=>{ const o={}; grid.forEach((g,n)=>{ if(g.size) o[n]=[...g].sort((a,b)=>a-b).map(String) }); return o };
+  async function save(apply){
+    if(!cur){ const n=ask('Tên bộ lọc:'); if(!n) return false; if(TC.presets[n]&&!confirm(T('Đã có bộ lọc tên này. Ghi đè?'))) return false; cur=n }
+    TC.presets[cur]=toObj(); if(apply) TC.active=cur; await tcSave(); dirty=false; fillSel(); count(); return true }
+  $('#tcnew').onclick=async()=>{ const n=ask('Tên bộ lọc mới:'); if(!n) return; if(TC.presets[n]&&!confirm(T('Đã có bộ lọc tên này. Ghi đè?'))) return;
+    cur=n; TC.presets[n]=toObj(); await tcSave(); dirty=false; fillSel(); count() };
+  $('#tcren').onclick=async()=>{ if(!cur) return; const n=ask('Tên mới:',cur); if(!n||n===cur) return;
+    if(TC.presets[n]&&!confirm(T('Đã có bộ lọc tên này. Ghi đè?'))) return;
+    TC.presets[n]=TC.presets[cur]; delete TC.presets[cur]; if(TC.active===cur) TC.active=n; cur=n; await tcSave(); fillSel(); applyFilter() };
+  $('#tcdel').onclick=async()=>{ if(!cur||!confirm(T('Xóa bộ lọc')+' "'+cur+'"?')) return;
+    delete TC.presets[cur]; if(TC.active===cur) TC.active=null; cur=null; grid=tcFromSimple(); dirty=false; await tcSave(); fillSel(); render(); applyFilter() };
+  $('#tcsaveonly').onclick=async()=>{ if(await save(false)) applyFilter() };
+  $('#tcapply').onclick=async()=>{ if(await save(true)){ $('#modal').style.display='none'; applyFilter() } };
+  fillSel(); render();
+}
+$('#tcopen').onclick=()=>openTcEditor(TC.active);
+
+// ---------------- map ----------------
+const map=$('#map'), mctx=map.getContext('2d'); let pick=null;
+const M={l:64,r:14,t:10,b:28};
+const KN_COL={outer:'#f0dc00',inner:'#ff8fe8',cross:'rgba(255,255,255,.9)'};
+const KN={len:true,cross:true,edge:true};
+try{Object.assign(KN,JSON.parse(localStorage.getItem('fs5d_knives')||'{}'))}catch{}
+$$('#filters input[data-kn]').forEach(cb=>{cb.checked=!!KN[cb.dataset.kn];
+  cb.onchange=()=>{KN[cb.dataset.kn]=cb.checked;try{localStorage.setItem('fs5d_knives',JSON.stringify(KN))}catch{} drawMap()}});
+function mapSize(){const r=map.getBoundingClientRect(),d=devicePixelRatio||1; if(map.width!==Math.round(r.width*d)||map.height!==Math.round(r.height*d)){map.width=Math.round(r.width*d);map.height=Math.round(r.height*d)} return {w:r.width,h:r.height,d}}
+function niceStep(range,target){const raw=range/target,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p;return (f<1.5?1:f<3?2:f<7?5:10)*p}
+function drawMap(){
+  if(!S.meta||!$('#pg-map').classList.contains('on')) return;
+  const {w,h,d}=mapSize(), ctx=mctx; ctx.setTransform(d,0,0,d,0,0);
+  ctx.fillStyle=cv('--surface-1'); ctx.fillRect(0,0,w,h);
+  const v=S.view, pw=w-M.l-M.r, ph=h-M.t-M.b;
+  // CD axis like the plant viewer: +2000 on the left, -2000 on the right
+  const X=x=>M.l+(S.flipX?(v.x1-x):(x-v.x0))/(v.x1-v.x0)*pw, Y=y=>M.t+(y-v.y0)/(v.y1-v.y0)*ph;
+  S.X=X;S.Y=Y;
+  // grid
+  ctx.font='11px Segoe UI'; ctx.fillStyle=cv('--text-muted'); ctx.strokeStyle=cv('--grid'); ctx.lineWidth=1;
+  const xs=niceStep(v.x1-v.x0,8); ctx.textAlign='center';
+  for(let x=Math.ceil(v.x0/xs)*xs;x<=v.x1;x+=xs){const px=Math.round(X(x))+.5;ctx.beginPath();ctx.moveTo(px,M.t);ctx.lineTo(px,M.t+ph);ctx.stroke();ctx.fillText(fint(x),px,h-M.b+14)}
+  ctx.fillText(T('CD (mm) — bề ngang băng kính'),M.l+pw/2,h-3);
+  const isT=S.ymode==='time', ys=isT?timeStep(v.y1-v.y0,10):niceStep(v.y1-v.y0,10); ctx.textAlign='right';
+  // time ticks fall on round clock times (12:00, 13:00...), not on offsets from the period start
+  const off=isT?((S.meta.t0%ys)+ys)%ys:0;
+  for(let y=Math.ceil((v.y0+off)/ys)*ys-off;y<=v.y1;y+=ys){const py=Math.round(Y(y))+.5;ctx.beginPath();ctx.moveTo(M.l,py);ctx.lineTo(M.l+pw,py);ctx.stroke();
+    ctx.fillText(isT?clock(y,ys<60):(y>=1000?fmt(y/1000,ys<100?2:1)+' km':fmt(y,ys<1?2:0)+' m'),M.l-6,py+4)}
+  ctx.save(); ctx.beginPath(); ctx.rect(M.l,M.t,pw,ph); ctx.clip();
+  // grey plot like the plant viewer: darker outside the net edges, lighter inside
+  ctx.fillStyle=MAP_BG; ctx.fillRect(M.l,M.t,pw,ph);
+  const yi=isT?5:0, mg=(v.y1-v.y0)*0.05;
+  const er=(S.edges||[]).filter(r=>r[yi]!=null&&r[yi]>=v.y0-mg&&r[yi]<=v.y1+mg).sort((a,b)=>a[yi]-b[yi]);
+  if(er.length>1){ctx.fillStyle=MAP_ROI;ctx.beginPath();er.forEach((r,k)=>k?ctx.lineTo(X(r[3]),Y(r[yi])):ctx.moveTo(X(r[3]),Y(r[yi])));
+    for(let k=er.length-1;k>=0;k--)ctx.lineTo(X(er[k][4]),Y(er[k][yi]));ctx.closePath();ctx.fill()}
+  else{ctx.fillStyle=MAP_ROI;ctx.fillRect(M.l,M.t,pw,ph)}
+  // no grid inside the map: the knife lines already divide it (the axis labels stay, with short ticks below)
+  // ribbon edges: gross = red, net = green (plant viewer colours)
+  if(KN.edge&&er.length>1){const draw=(k,col)=>{ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.beginPath();er.forEach((r,j)=>j?ctx.lineTo(X(r[k]),Y(r[yi])):ctx.moveTo(X(r[k]),Y(r[yi])));ctx.stroke()};
+    draw(1,'#e02020');draw(2,'#e02020');draw(3,'#20d020');draw(4,'#20d020');}
+  // knife lines, plant DataViewer colours: outer length cut = yellow, inner length cut = pink, cross cut = white
+  S.crossHidden=false; S.crossDrawn=null;
+  if(S.cuts){
+    const ki=isT?1:0;   // knife rows: [DW m, time s, ...] (not the edge rows' layout)
+    const lc=S.cuts.len.filter(r=>r[ki]!=null&&r[ki]>=v.y0-mg&&r[ki]<=v.y1+mg).sort((a,b)=>a[ki]-b[ki]);
+    const knife=(get,col,w)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let on=false;
+      for(const r of lc){const x=get(r); if(x==null){on=false;continue} const px=X(x),py=Y(r[ki]); on?ctx.lineTo(px,py):ctx.moveTo(px,py); on=true} ctx.stroke()};
+    if(KN.len&&lc.length>1){ knife(r=>r[2],KN_COL.outer,1.6); knife(r=>r[3],KN_COL.outer,1.6);
+      const ni=Math.max(0,...lc.map(r=>r[4].length)); for(let k=0;k<ni;k++) knife(r=>r[4][k]??null,KN_COL.inner,1.6) }
+    if(KN.cross){
+      const cc=S.cuts.cross.filter(r=>r[ki]!=null&&r[ki]>=v.y0&&r[ki]<=v.y1);
+      // too many cuts to tell apart -> skip them and say so (zoom in to see)
+      if(cc.length>1&&ph/cc.length<3) S.crossHidden=true;
+      else if(cc.length){ ctx.strokeStyle=KN_COL.cross; ctx.lineWidth=1.2; ctx.beginPath();
+        const ref=lc.length?lc[Math.floor(lc.length/2)]:null, xl=ref?X(ref[2]):M.l, xr=ref?X(ref[3]):M.l+pw;
+        for(const r of cc){const py=Math.round(Y(r[ki]))+.5; ctx.moveTo(Math.min(xl,xr),py); ctx.lineTo(Math.max(xl,xr),py)} ctx.stroke(); S.crossDrawn=cc }
+    }
+  }
+  // defects (others first, then coloured slots, hilite last)
+  const c=S.cols, m=S.mask, o=S.order, ya=yArr();
+  let lo=lowerBound(v.y0), hi=lowerBound(v.y1);
+  const cell=6, gw=Math.ceil(w/cell), gh=Math.ceil(h/cell); pick={cell,gw,grid:new Int32Array(gw*gh).fill(-1)};
+  const vis=[]; const layers=Array.from({length:11},()=>[]);
+  for(let k=lo;k<hi;k++){const i=o[k]; if(!m[i]) continue; if(c.cw[i]<v.x0||c.cw[i]>v.x1) continue; vis.push(i);
+    layers[Math.min(c.cls[i],10)].push(i);}          // higher classes drawn last = on top
+  S.visible=vis;
+  const pxPerM=isT?0:ph/(v.y1-v.y0), pxPerMM=pw/(v.x1-v.x0);
+  // symbols when the view is readable; plain dots in class colour when it is too crowded (and to stay fast)
+  const crowded=vis.length>25000, r=S.symR*(vis.length>8000?0.75:1), dot=Math.max(1.5,Math.min(6,S.symR*0.55)), syms=new Array(S.meta.types.length);
+  for(const L of layers) for(const i of L){
+    const px=X(c.cw[i]),py=Y(ya[i]), col=classColor(c.cls[i]);
+    if(crowded){ctx.fillStyle=col;ctx.fillRect(px-dot/2,py-dot/2,dot,dot)}
+    else{
+      // a defect bigger than its symbol is also outlined at its true W x L
+      const rw=c.w[i]*pxPerMM, rh=c.l[i]/1000*pxPerM;
+      if(rw>2.2*r||rh>2.2*r){ctx.strokeStyle=col;ctx.lineWidth=1;ctx.strokeRect(px-Math.min(rw,800)/2,py-Math.min(rh,800)/2,Math.max(1,Math.min(rw,800)),Math.max(1,Math.min(rh,800)))}
+      const t=c.type[i]; drawSym(ctx,syms[t]||(syms[t]=typeSymbol(t)),px,py,r,col)}
+    const gx=Math.floor(px/cell),gy=Math.floor(py/cell); if(gx>=0&&gy>=0&&gx<gw&&gy<gh) pick.grid[gy*gw+gx]=i;
+  }
+  if(MSEL.size){ ctx.lineWidth=2; ctx.strokeStyle='#f0dc00'; ctx.beginPath();
+    for(const i of MSEL){ const yy=ya[i]; if(yy<v.y0||yy>v.y1||c.cw[i]<v.x0||c.cw[i]>v.x1) continue; const px=X(c.cw[i]),py=Y(yy); ctx.moveTo(px+8,py); ctx.arc(px,py,8,0,7) } ctx.stroke() }
+  if(S.sel>=0){const i=S.sel,px=X(c.cw[i]),py=Y(ya[i]);ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.beginPath();ctx.arc(px,py,11,0,7);ctx.stroke();
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px,py,11,0,7);ctx.stroke();}
+  ctx.restore();
+  ctx.strokeStyle=cv('--line'); ctx.strokeRect(M.l+.5,M.t+.5,pw,ph);
+  // short ticks outside the map, so the axis labels still point at a position
+  ctx.strokeStyle=cv('--text-muted'); ctx.lineWidth=1; ctx.beginPath();
+  for(let x=Math.ceil(v.x0/xs)*xs;x<=v.x1;x+=xs){const px=Math.round(X(x))+.5;ctx.moveTo(px,M.t+ph);ctx.lineTo(px,M.t+ph+4)}
+  for(let y=Math.ceil((v.y0+off)/ys)*ys-off;y<=v.y1;y+=ys){const py=Math.round(Y(y))+.5;ctx.moveTo(M.l-4,py);ctx.lineTo(M.l,py)}
+  ctx.stroke();
+  // overview strip (density) on right of plot
+  $('#mapinfo').textContent=`Vùng xem: ${isT?clock(Math.max(0,v.y0),true)+' – '+clock(v.y1,true):fmt(v.y0,0)+' – '+fmt(v.y1,0)+' m'} · ${fint(vis.length)} lỗi`+(S.crossHidden?' · dao cắt ngang: phóng to để thấy':'');
+  renderList(); drawScroll();
+}
+function lowerBound(y){const c=yArr(),o=S.order;let a=0,b=o.length;while(a<b){const m=(a+b)>>1;if(c[o[m]]<y)a=m+1;else b=m}return a}
+function hitTest(e){ if(!pick) return -1; const r=map.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const gx=Math.floor(x/pick.cell),gy=Math.floor(y/pick.cell); let best=-1,bd=1e9;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const k=(gy+dy)*pick.gw+(gx+dx); if(k<0||k>=pick.grid.length)continue; const i=pick.grid[k]; if(i<0)continue;
+    const d=(S.X(S.cols.cw[i])-x)**2+(S.Y(yArr()[i])-y)**2; if(d<bd){bd=d;best=i}} return bd<14*14?best:-1;}
+let drag=null;
+const zbox=$('#zbox');
+function pushView(){S.hist.push({...S.view}); if(S.hist.length>50) S.hist.shift()}
+function setView(v,remember=true){ if(remember) pushView(); S.view=v; drawMap() }
+// screen pixel (relative to the map canvas) -> data coordinates of the current view
+function toData(px,py){const r=map.getBoundingClientRect(),pw=r.width-M.l-M.r,ph=r.height-M.t-M.b,v=S.view;
+  let fx=(px-M.l)/pw; if(S.flipX) fx=1-fx; return {x:v.x0+fx*(v.x1-v.x0), y:v.y0+(py-M.t)/ph*(v.y1-v.y0)}}
+map.addEventListener('contextmenu',e=>e.preventDefault());
+map.addEventListener('mousedown',e=>{ if(e.button===1) e.preventDefault();
+  // left button follows the selected mode; right/middle button always pans
+  const mode=(e.button===0&&S.dragMode==='zoom')?'zoom':'pan';
+  const r=map.getBoundingClientRect(); drag={x:e.clientX,y:e.clientY,v:{...S.view},moved:false,mode,ox:r.left,oy:r.top}});
+window.addEventListener('mouseup',e=>{ if(!drag) return; const d=drag; drag=null; zbox.style.display='none';
+  if(!d.moved){ if(e.button===0){const i=hitTest(e); if(i>=0){ if(e.ctrlKey||e.metaKey) toggleSel(i); selectDefect(i) }} return }
+  if(d.mode==='pan'){ S.hist.push(d.v); return }
+  // box zoom: a thin box (< 12 px on one side) zooms only the other axis
+  // keep the box inside the plot: a drag that leaves the map must not zoom outside the data
+  const rr=map.getBoundingClientRect(), cxp=v=>Math.max(M.l,Math.min(rr.width-M.r,v)), cyp=v=>Math.max(M.t,Math.min(rr.height-M.b,v));
+  const ax=cxp(d.x-d.ox), ay=cyp(d.y-d.oy), bx=cxp(e.clientX-d.ox), by=cyp(e.clientY-d.oy), w=Math.abs(bx-ax), h=Math.abs(by-ay);
+  if(w<6&&h<6) return;
+  const p1=toData(Math.min(ax,bx),Math.min(ay,by)), p2=toData(Math.max(ax,bx),Math.max(ay,by)), v=S.view;
+  const nv={...v};
+  if(w>=12){nv.x0=Math.min(p1.x,p2.x); nv.x1=Math.max(p1.x,p2.x)}
+  if(h>=12){nv.y0=p1.y; nv.y1=Math.max(p2.y,p1.y+(S.ymode==='time'?2:0.05))}
+  const f=fullView(); if(nv.y1<f.y0||nv.y0>f.y1) return;          // box entirely outside the period: ignore
+  setView(nv)});
+map.addEventListener('mousemove',e=>{
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>3) drag.moved=true;
+    if(drag.moved&&drag.mode==='zoom'){hideTip(); const wr=$('#mapwrap').getBoundingClientRect();
+      Object.assign(zbox.style,{display:'block',left:(Math.min(drag.x,e.clientX)-wr.left)+'px',top:(Math.min(drag.y,e.clientY)-wr.top)+'px',
+        width:Math.abs(dx)+'px',height:Math.abs(dy)+'px'}); return}
+    if(drag.moved){const r=map.getBoundingClientRect(),pw=r.width-M.l-M.r,ph=r.height-M.t-M.b,v=drag.v;
+      const sx=(v.x1-v.x0)/pw*dx*(S.flipX?-1:1), sy=(v.y1-v.y0)/ph*dy; S.view={x0:v.x0-sx,x1:v.x1-sx,y0:v.y0-sy,y1:v.y1-sy}; drawMap(); hideTip(); return}}
+  const i=hitTest(e); if(i>=0) showDefectTip(e,i); else if(!showCutTip(e)) hideTip(); map.style.cursor=i>=0?'pointer':(S.dragMode==='zoom'?'crosshair':'grab');
+});
+map.addEventListener('mouseleave',hideTip);
+map.addEventListener('wheel',e=>{e.preventDefault();const r=map.getBoundingClientRect(),v=S.view,f=e.deltaY>0?1.25:0.8;
+  const ph=r.height-M.t-M.b,pw=r.width-M.l-M.r;
+  if(e.shiftKey||e.ctrlKey){let fx=(e.clientX-r.left-M.l)/pw; if(S.flipX) fx=1-fx; const xc=v.x0+fx*(v.x1-v.x0),nw=(v.x1-v.x0)*f; S.view={...v,x0:xc-fx*nw,x1:xc+(1-fx)*nw}}
+  else{const fy=(e.clientY-r.top-M.t)/ph,yc=v.y0+fy*(v.y1-v.y0),nh=Math.max(S.ymode==='time'?2:0.05,(v.y1-v.y0)*f); S.view={...v,y0:yc-fy*nh,y1:yc+(1-fy)*nh}}
+  drawMap()},{passive:false});
+function zoomBy(f){const v=S.view,yc=(v.y0+v.y1)/2,nh=(v.y1-v.y0)*f;setView({...v,y0:yc-nh/2,y1:yc+nh/2})}
+$('#zin').onclick=()=>zoomBy(0.5); $('#zout').onclick=()=>zoomBy(2);
+$('#zall').onclick=()=>setView(fullView());
+$('#zback').onclick=()=>{const v=S.hist.pop(); if(v){S.view=v;drawMap()}};
+function setDragMode(m){S.dragMode=m; $('#mzoom').classList.toggle('on',m==='zoom'); $('#mpan').classList.toggle('on',m==='pan'); map.style.cursor=m==='zoom'?'crosshair':'grab'}
+$('#mzoom').onclick=()=>setDragMode('zoom'); $('#mpan').onclick=()=>setDragMode('pan');
+// symbol size
+$('#symsize').value=S.symR; $('#symsizev').textContent=S.symR;
+$('#symsize').oninput=e=>{S.symR=+e.target.value; $('#symsizev').textContent=S.symR; try{localStorage.setItem('fs5d_symR',S.symR)}catch{} drawMap()};
+addEventListener('keydown',e=>{ if(!$('#pg-map').classList.contains('on')||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if(e.key==='PageDown'||e.key==='PageUp'){e.preventDefault(); scrollViewBy((e.key==='PageDown'?0.9:-0.9)*(S.view.y1-S.view.y0))}
+  if(e.key==='Backspace'){e.preventDefault(); $('#zback').click()}});
+
+// ---------------- vertical scrollbar (whole period, with defect density) ----------------
+const vsc=$('#vscroll'), vctx=vsc.getContext('2d'); let vdrag=null, densCache=null;
+function scrollViewBy(dy){const v=S.view,f=fullView(),span=v.y1-v.y0; let y0=v.y0+dy; y0=Math.max(f.y0-span*0.02,Math.min(f.y1-span*0.98,y0)); S.view={...v,y0,y1:y0+span}; drawMap()}
+function vsGeom(){const r=vsc.getBoundingClientRect(); return {w:r.width,h:r.height,t:M.t,b:r.height-M.b}}
+function density(nb){ // filtered defect count per bucket over the full Y range, cached until filter / axis changes
+  const key=S.mask.length+':'+S.fcount+':'+S.ymode+':'+nb+':'+S.maskVer;
+  if(densCache&&densCache.key===key) return densCache.d;
+  const d=new Float32Array(nb), ya=yArr(), m=S.mask, f=fullView(), span=f.y1-f.y0;
+  for(let i=0;i<S.n;i++) if(m[i]){const k=Math.floor((ya[i]-f.y0)/span*nb); if(k>=0&&k<nb) d[k]++}
+  densCache={key,d}; return d}
+function drawScroll(){
+  if(!S.meta) return; const dpr=devicePixelRatio||1, g=vsGeom();
+  if(vsc.width!==Math.round(g.w*dpr)||vsc.height!==Math.round(g.h*dpr)){vsc.width=Math.round(g.w*dpr);vsc.height=Math.round(g.h*dpr)}
+  const ctx=vctx; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,g.w,g.h);
+  const th=g.b-g.t; if(th<=10) return;
+  ctx.fillStyle=cv('--surface-3'); ctx.fillRect(0,g.t,g.w,th);
+  const nb=Math.max(10,Math.floor(th)), d=density(nb); let mx=0; for(const x of d) if(x>mx) mx=x;
+  ctx.fillStyle='#8d8c84';
+  for(let k=0;k<nb;k++){ if(!d[k]) continue; const bw=Math.max(1,Math.sqrt(d[k]/mx)*(g.w-4)); ctx.fillRect(g.w-2-bw,g.t+k*th/nb,bw,Math.max(1,th/nb)) }
+  const f=fullView(), v=S.view, Yf=y=>g.t+(y-f.y0)/(f.y1-f.y0)*th;
+  let a=Yf(Math.max(f.y0,v.y0)), b=Yf(Math.min(f.y1,v.y1)); if(b-a<12){const c=(a+b)/2; a=c-6; b=c+6}
+  ctx.fillStyle='rgba(57,135,229,.35)'; ctx.fillRect(1,a,g.w-2,b-a);
+  ctx.strokeStyle='#3987e5'; ctx.lineWidth=2; ctx.strokeRect(1,a,g.w-2,b-a);
+  ctx.strokeStyle=cv('--line'); ctx.lineWidth=1; ctx.strokeRect(.5,g.t+.5,g.w-1,th-1);
+  vsc._thumb=[a,b];
+}
+function vsToY(clientY){const r=vsc.getBoundingClientRect(),g=vsGeom(),f=fullView(); return f.y0+(clientY-r.top-g.t)/(g.b-g.t)*(f.y1-f.y0)}
+vsc.addEventListener('mousedown',e=>{e.preventDefault(); const r=vsc.getBoundingClientRect(), y=e.clientY-r.top, [a,b]=vsc._thumb||[0,0];
+  pushView();
+  if(y<a||y>b){ // jump: centre the view on the clicked point
+    const span=S.view.y1-S.view.y0, c=vsToY(e.clientY); S.view={...S.view,y0:c-span/2,y1:c+span/2}; drawMap() }
+  vdrag={y:e.clientY,v:{...S.view}}});
+window.addEventListener('mousemove',e=>{ if(!vdrag) return; const g=vsGeom(),f=fullView(),dy=(e.clientY-vdrag.y)/(g.b-g.t)*(f.y1-f.y0);
+  S.view={...vdrag.v,y0:vdrag.v.y0+dy,y1:vdrag.v.y1+dy}; drawMap(); hideTip()});
+window.addEventListener('mouseup',()=>{vdrag=null});
+vsc.addEventListener('wheel',e=>{e.preventDefault(); scrollViewBy((e.deltaY>0?0.2:-0.2)*(S.view.y1-S.view.y0))},{passive:false});
+$$('#ymode button').forEach(b=>b.onclick=()=>setYMode(b.dataset.m));
+addEventListener('resize',()=>{drawMap();drawStatsIfOn();if(profState.cur&&$('#pg-prof').classList.contains('on')){drawProfile();drawProfTrend()}});
+const tip=$('#tip');
+function showDefectTip(e,i){const c=S.cols;
+  tip.innerHTML=`<div class="h">${defectIcon(i,18)}${esc(S.meta.types[c.type[i]])} · class ${c.cls[i]}</div>
+  <div class="muted">ID ${c.id[i]} · ${relTime(c.t[i])}</div><div>CW ${fmt(c.cw[i],1)} mm · DW ${fmt(c.dw[i],2)} m</div><div>W×L ${fmt(c.w[i],2)} × ${fmt(c.l[i],2)} mm</div>`;
+  placeTip(e)}
+function showCutTip(e){ if(!S.crossDrawn) return false; const r=map.getBoundingClientRect(), y=e.clientY-r.top, yi=S.ymode==='time'?1:0;
+  let best=null,bd=5; for(const c of S.crossDrawn){const d=Math.abs(S.Y(c[yi])-y); if(d<bd){bd=d;best=c}} if(!best) return false;
+  tip.innerHTML=`<div class="h"><i class="sw" style="background:${KN_COL.cross};height:3px"></i>Dao cắt ngang</div><div>Tấm vừa cắt dài <b>${fmt(best[2],0)} mm</b></div><div class="muted">${esc(best[3]||'')} · DW ${fmt(best[0],2)} m</div>`; placeTip(e); return true }
+function placeTip(e){tip.style.display='block';const r=tip.getBoundingClientRect();let x=e.clientX+14,y=e.clientY+14;if(x+r.width>innerWidth)x=e.clientX-r.width-14;if(y+r.height>innerHeight)y=e.clientY-r.height-14;tip.style.left=x+'px';tip.style.top=y+'px'}
+function hideTip(){tip.style.display='none'}
+function relTime(t){const d=new Date((S.meta.t0+t)*1000);return d.toLocaleTimeString(DTLOC(),{hour12:false})+' '+d.toLocaleDateString(DTLOC())}
+
+// ---------------- defect list (virtual) ----------------
+const RH=23; const dls=$('#dlscroll');
+// collapse the list so the map gets the whole height; the choice is remembered
+function setDlMin(on,save){ $('#pg-map').classList.toggle('dlmin',on); $('#dlmin').textContent=on?T('▴ Mở rộng'):T('▾ Thu nhỏ');
+  if(save) api('settings',{dlmin:on?1:0}).catch(()=>{});
+  requestAnimationFrame(()=>{ drawMap(); if(!on) renderList(true) }) }
+$('#dlmin').onclick=()=>setDlMin(!$('#pg-map').classList.contains('dlmin'),true);
+
+dls.addEventListener('scroll',()=>renderList(true));
+function renderList(){
+  const vis=S.visible||[], c=S.cols; $('#dlcount').textContent=fint(vis.length)+' lỗi';
+  const sp=$('#dlspacer'); sp.style.height=(vis.length*RH+28)+'px';
+  const top=dls.scrollTop, h=dls.clientHeight, a=Math.max(0,Math.floor(top/RH)-5), b=Math.min(vis.length,a+Math.ceil(h/RH)+12);
+  const tb=$('#dltable tbody'); $('#dltable').style.transform=`translateY(${a*RH}px)`;
+  let html=''; for(let k=a;k<b;k++){const i=vis[k];
+    html+=`<tr data-i="${i}" class="${i===S.sel?'sel':''}${MSEL.has(i)?' msel':''}" style="height:${RH}px"><td class="n">${c.id[i]}</td><td>${relTime(c.t[i])}</td><td>${defectIcon(i,15)} ${esc(S.meta.types[c.type[i]])}</td><td class="n"><i class="csw" style="background:${classColor(c.cls[i])}"></i> ${c.cls[i]}</td><td class="n">${fmt(c.cw[i],1)}</td><td class="n">${fmt(c.dw[i],2)}</td><td class="n">${fmt(c.w[i],2)}</td><td class="n">${fmt(c.l[i],2)}</td><td class="n">${fmt(c.area[i],2)}</td><td class="n">${c.cam[i]===255?'–':c.cam[i]}</td></tr>`}
+  tb.innerHTML=html; $('#dltable thead').style.transform=`translateY(${-a*RH+top-a*0}px)`;
+  $('#dltable thead').style.transform=`translateY(${top-a*RH}px)`;
+}
+$('#dltable').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]'); if(!tr) return; const i=+tr.dataset.i;
+  if(e.shiftKey) rangeSel(S.visible,i); else if(e.ctrlKey||e.metaKey) toggleSel(i); selectDefect(i,false)});
+$('#dltable').addEventListener('mousedown',e=>{if(e.shiftKey) e.preventDefault()});   // no text selection on Shift+click
+addEventListener('keydown',e=>{ if(!$('#pg-map').classList.contains('on')||S.sel<0||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const k=S.visible.indexOf(S.sel),n=k+(e.key==='ArrowDown'?1:-1); if(n>=0&&n<S.visible.length) selectDefect(S.visible[n],false,true)}});
+
+
+// ---------------- Mosaic: all defect images, same filter as the map ----------------
+const MS={ch:0,all:false,size:150,stretch:false,onlyView:false,list:[],cols:1,avail:new Map(),pending:new Set(),dirty:true,detail:null,building:false,roots:0};
+try{const v=JSON.parse(localStorage.getItem('fs5d_mosaic')||'{}'); Object.assign(MS,{ch:v.ch??0,all:!!v.all,size:v.size||150,stretch:!!v.stretch})}catch{}
+function saveMS(){try{localStorage.setItem('fs5d_mosaic',JSON.stringify({ch:MS.ch,all:MS.all,size:MS.size,stretch:MS.stretch}))}catch{}}
+const NCH=6;
+// Order of the 6 channels in the .bin/.bmp, found by comparing the plant's per-channel BMP export of one defect
+// (…_Faint/_Optic/_RBF/_TBF/_TBF-Raw/_TDF.bmp) with the planes of its .bin: TDF = plane 3 pixel-for-pixel (99.95 %);
+// the others by identical noise level and best correlation. Editable in Settings (other scanners may differ).
+const DEFAULT_CH_NAMES=['Optic','TBF','TDF','RBF','Faint','TBF-Raw'];
+let CH_NAMES=DEFAULT_CH_NAMES.slice();
+function chName(k){ return CH_NAMES[k]||('Kênh '+(k+1)) }
+function chLabel(k){ return CH_NAMES[k]?`${k+1} · ${CH_NAMES[k]}`:('Kênh '+(k+1)) }
+function buildChanButtons(){ const el=$('#mchan'); el.innerHTML='';
+  for(let k=0;k<NCH;k++){const b=document.createElement('button');b.textContent=CH_NAMES[k]?chLabel(k):k+1;b.title='Kênh '+(k+1)+(CH_NAMES[k]?' · '+CH_NAMES[k]:'');b.className=(!MS.all&&MS.ch===k)?'on':'';b.onclick=()=>{MS.all=false;MS.ch=k;saveMS();buildChanButtons();renderMosaic(true);refreshDetailChan()};el.appendChild(b)}
+  const b=document.createElement('button');b.textContent='Cả 6';b.title='Hiện cả 6 kênh trong mỗi ô';b.className=MS.all?'on':'';b.onclick=()=>{MS.all=true;saveMS();buildChanButtons();renderMosaic(true)};el.appendChild(b)}
+buildChanButtons();
+$('#msize').value=MS.size; $('#mstretch').checked=MS.stretch;
+$('#msize').oninput=e=>{MS.size=+e.target.value;saveMS();renderMosaic(true)};
+$('#mstretch').onchange=e=>{MS.stretch=e.target.checked;saveMS();renderMosaic(true);if(MS.detail)renderDetailImages()};
+$('#monlyview').onchange=e=>{MS.onlyView=e.target.checked;MS.dirty=true;openMosaic()};
+function mosaicDirty(){MS.dirty=true; if($('#pg-mos').classList.contains('on')) openMosaic()}
+function buildMosaicList(){
+  const c=S.cols,m=S.mask,o=S.orders.time,v=S.view,ya=yArr(),list=[];
+  for(let k=0;k<o.length;k++){const i=o[k]; if(!m[i]) continue;
+    if(MS.onlyView&&(ya[i]<v.y0||ya[i]>v.y1||c.cw[i]<v.x0||c.cw[i]>v.x1)) continue; list.push(i)}
+  MS.list=list; MS.index=new Map(list.map((i,k)=>[i,k])); MS.dirty=false;
+  $('#mcount').textContent=fint(list.length)+' lỗi · sắp theo thời gian';
+}
+function openMosaic(){ if(!S.meta) return; if(MS.availStale){MS.avail.clear();MS.availStale=false}
+  if(MS.dirty) buildMosaicList(); renderMosaic(true);
+  if(S.sel>=0){scrollMosaicTo(S.sel); if(!MS.detail||MS.detail.row!==S.sel) showMosaicDetail(S.sel)} }
+const mgrid=$('#mgrid'); mgrid.addEventListener('scroll',()=>renderMosaic(false));
+addEventListener('resize',()=>{ if($('#pg-mos').classList.contains('on')) renderMosaic(true) });
+function tileGeom(){const gap=8,H=MS.size,W=MS.all?Math.round(H*2.3):Math.round(H*0.62)+20, cw=mgrid.clientWidth-gap;
+  const cols=Math.max(1,Math.floor(cw/(W+gap))); return {gap,W,H:H+22,imgH:H,cols}}
+function dimgURL(i,ch,thumb){return `/api/dimg?p=${encodeURIComponent(P)}&row=${i}&ch=${ch}&thumb=${thumb}&stretch=${MS.stretch?1:0}`}
+let availTimer=null;
+function renderMosaic(full){
+  if(!$('#pg-mos').classList.contains('on')||!S.meta) return;
+  const g=tileGeom(); MS.cols=g.cols; const n=MS.list.length, rows=Math.ceil(n/g.cols);
+  const sp=$('#mspacer'); sp.style.height=(rows*(g.H+g.gap)+g.gap)+'px';
+  const top=mgrid.scrollTop, r0=Math.max(0,Math.floor(top/(g.H+g.gap))-1), r1=Math.min(rows,Math.ceil((top+mgrid.clientHeight)/(g.H+g.gap))+1);
+  const want=new Set(); const thumb=Math.round(g.imgH*(devicePixelRatio||1));
+  for(let r=r0;r<r1;r++) for(let c=0;c<g.cols;c++){const k=r*g.cols+c; if(k<n) want.add(k)}
+  // drop tiles that left the view, add new ones
+  for(const el of [...sp.children]){const k=+el.dataset.k; if(!want.has(k)||full) el.remove(); else want.delete(k)}
+  const need=[];
+  for(const k of want){const i=MS.list[k], el=document.createElement('div'); el.className='tile'+(i===S.sel?' sel':'')+(MSEL.has(i)?' msel':''); el.dataset.k=k; el.dataset.i=i;
+    const r=Math.floor(k/g.cols), c=k%g.cols; Object.assign(el.style,{left:(g.gap+c*(g.W+g.gap))+'px',top:(g.gap+r*(g.H+g.gap))+'px',width:g.W+'px',height:g.H+'px'});
+    el.innerHTML=`<div class="timg"></div><div class="tcap">${defectIcon(i,13)}<b>${S.cols.id[i]}</b><span>${esc(S.meta.types[S.cols.type[i]])}</span><span class="muted" style="margin-left:auto">${clock(S.cols.t[i],true)}</span></div>`;
+    sp.appendChild(el); fillTile(el,i,thumb); if(!MS.avail.has(i)) need.push(i)}
+  if(need.length){need.forEach(i=>MS.pending.add(i)); clearTimeout(availTimer); availTimer=setTimeout(fetchAvail,60)}
+}
+function fillTile(el,i,thumb){const box=el.querySelector('.timg'), a=MS.avail.get(i);
+  if(a===undefined){box.innerHTML='<div class="ph">…</div>';return}
+  if(a===0){box.innerHTML='<div class="ph">Không có ảnh</div>';return}
+  const chs=MS.all?[...Array(NCH).keys()]:[MS.ch];
+  box.innerHTML=chs.map(ch=>`<img loading="lazy" src="${dimgURL(i,ch,thumb)}" alt="" style="${MS.all?'height:100%;width:'+(100/NCH-0.5)+'%':''}">`).join('');
+  box.querySelectorAll('img').forEach(im=>im.onerror=()=>{im.replaceWith(Object.assign(document.createElement('div'),{className:'ph',textContent:MS.all?'–':'Không có kênh '+chLabel(MS.ch)}))})}
+async function fetchAvail(){
+  const rows=[...MS.pending].slice(0,400); rows.forEach(i=>MS.pending.delete(i)); if(!rows.length) return;
+  try{const r=await api('imgavail',{p:P,rows:rows.join(',')}); rows.forEach((i,k)=>MS.avail.set(i,r.avail[k]));
+    if(!r.roots) MS.availStale=true;              // no image folder yet: these "no image" answers must be re-checked later
+    MS.building=r.building; MS.roots=r.roots; showMosaicStatus();
+    if(r.building) setTimeout(()=>{rows.forEach(i=>{if(!MS.avail.get(i))MS.avail.delete(i)});renderMosaic(true)},2000);
+  }catch(e){rows.forEach(i=>MS.avail.set(i,0))}
+  const thumb=Math.round(tileGeom().imgH*(devicePixelRatio||1));
+  $$('#mspacer .tile').forEach(el=>{const i=+el.dataset.i; if(rows.includes(i)) fillTile(el,i,thumb)});
+  if(MS.pending.size) fetchAvail();
+}
+function showMosaicStatus(){const el=$('#mstatus'); let t='';
+  if(!MS.roots) t='Chưa khai báo thư mục ảnh lỗi nên chưa hiện được ảnh. Vào tab <a href="#" onclick="$(\'#tabs [data-p=set]\').click();return false" style="color:var(--accent)">Cài đặt</a> để chỉ đường dẫn thư mục DefectImages (chứa file .bin hoặc .bmp).';
+  else if(MS.building) t='Đang quét tên file trong thư mục ảnh… ảnh sẽ hiện dần.';
+  el.innerHTML=t; el.style.display=t?'block':'none'}
+$('#mspacer').addEventListener('click',e=>{const el=e.target.closest('.tile'); if(!el) return; const i=+el.dataset.i;
+  if(e.shiftKey) rangeSel(MS.list,i); else if(e.ctrlKey||e.metaKey) toggleSel(i); selectDefect(i,false,true)});
+$('#mspacer').addEventListener('mousedown',e=>{if(e.shiftKey) e.preventDefault()});
+function scrollMosaicTo(i){const k=MS.index?.get(i); if(k==null) return; const g=tileGeom(), y=g.gap+Math.floor(k/g.cols)*(g.H+g.gap);
+  if(y<mgrid.scrollTop||y+g.H>mgrid.scrollTop+mgrid.clientHeight){mgrid.scrollTop=y-mgrid.clientHeight/2+g.H/2; renderMosaic(false)}}
+// called by selectDefect(): highlight in the grid and, when visible, show the detail
+function mosaicSync(i){
+  $$('#mspacer .tile.sel').forEach(el=>el.classList.remove('sel'));
+  const el=$(`#mspacer .tile[data-i="${i}"]`); el&&el.classList.add('sel');
+  if($('#pg-mos').classList.contains('on')){scrollMosaicTo(i); const e2=$(`#mspacer .tile[data-i="${i}"]`); e2&&e2.classList.add('sel'); showMosaicDetail(i)}
+}
+addEventListener('keydown',e=>{ if(!$('#pg-mos').classList.contains('on')||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const d={ArrowRight:1,ArrowLeft:-1,ArrowDown:MS.cols,ArrowUp:-MS.cols}[e.key]; if(!d) return; e.preventDefault();
+  const k=MS.index?.get(S.sel); const nk=k==null?0:Math.max(0,Math.min(MS.list.length-1,k+d)); if(MS.list.length) selectDefect(MS.list[nk],false,true)});
+
+// ----- detail: every channel + all information
+async function showMosaicDetail(i){
+  MS.detail={row:i}; const c=S.cols; $('#mdetail').innerHTML='<div class="muted" style="padding:12px">Đang tải…</div>';
+  $('#mnav').textContent=(MS.index?.has(i)?`${fint(MS.index.get(i)+1)} / ${fint(MS.list.length)} · `:'')+'←/→ để chuyển';
+  try{
+    const [di,dd]=await Promise.all([api('dinfo',{p:P,row:i}),api('defect',{p:P,row:i})]); if(MS.detail.row!==i) return;
+    MS.detail={row:i,info:di,defect:dd.defect};
+    renderMosaicDetail();
+  }catch(e){$('#mdetail').innerHTML=`<div class="err">${esc(e.message)}</div>`}
+}
+async function showBinFile(path){
+  $('#mdetail').innerHTML='<div class="muted" style="padding:12px">Đang đọc file…</div>';
+  try{const r=await api('binfile',{path,p:P}); let df=null;
+    if(r.row!=null){df=(await api('defect',{p:P,row:r.row})).defect}
+    MS.detail={row:r.row,file:path,info:r,defect:df}; $('#mnav').textContent='file .bin'; renderMosaicDetail();
+    if(r.row!=null) selectDefect(r.row,false,true);
+  }catch(e){$('#mdetail').innerHTML=`<div class="err">${esc(e.message)}</div>`}
+}
+$('#mbinopen').onclick=()=>{const v=$('#mbinpath').value.trim().replace(/^"|"$/g,''); if(v){$('#tabs [data-p=mos]').click(); showBinFile(v)}};
+$('#mbinpath').onkeydown=e=>{if(e.key==='Enter')$('#mbinopen').click()};
+function chURL(ch,thumb){const d=MS.detail; return d.file&&d.row==null||d.file?`/api/binimg?path=${encodeURIComponent(d.file)}&ch=${ch}&thumb=${thumb}&stretch=${MS.stretch?1:0}`:dimgURL(d.row,ch,thumb)}
+function renderDetailImages(){const d=MS.detail, n=d.info.channels.length, box=$('#mchgrid'); if(!box) return;
+  box.innerHTML=n?d.info.channels.map((c,k)=>`<figure data-ch="${k}" class="${!MS.all&&MS.ch===k?'cur':''}"><img src="${chURL(k,0)}" alt=""><figcaption>${esc(chLabel(k))} · ${c.w}×${c.h}</figcaption></figure>`).join('')
+    :`<div class="noimg" style="grid-column:1/4">Không tìm thấy ảnh cho lỗi này.${MS.roots?'':' Chưa khai báo thư mục ảnh (tab Cài đặt).'}${d.info.building?' Đang quét thư mục ảnh, thử lại sau ít giây.':''}</div>`;
+  box.querySelectorAll('figure').forEach(f=>f.onclick=()=>openChannelsModal(+f.dataset.ch))}
+function refreshDetailChan(){$$('#mchgrid figure').forEach(f=>f.classList.toggle('cur',!MS.all&&+f.dataset.ch===MS.ch))}
+function openChannelsModal(focus){const d=MS.detail,n=d.info.channels.length;
+  openModal(`Ảnh lỗi ${d.defect?.DefectId??''} — ${n} kênh`,`<div style="display:flex;gap:8px;padding:10px;background:#000;overflow:auto">${d.info.channels.map((c,k)=>
+    `<figure style="margin:0;text-align:center;${k===focus?'outline:2px solid var(--accent)':''}"><img src="${chURL(k,0)}" style="image-rendering:pixelated;height:min(68vh,${c.h*2}px)"><figcaption class="muted" style="font-size:12px">${esc(chLabel(k))}</figcaption></figure>`).join('')}</div>`)}
+function renderMosaicDetail(){
+  const d=MS.detail, df=d.defect||{}, inf=d.info.info||{}, i=d.row;
+  const row=(k,v)=>`<div>${esc(k)}</div><div class="mono">${esc(typeof v==='number'&&!Number.isInteger(v)?v.toFixed(4):v)}</div>`;
+  const icon=i!=null?defectIcon(i,22):symIcon(symbolByName(inf.TypeName||''),classColor(+inf.ClassName||1),22);
+  const keys=['DefectId','Time','TypeName','ClassName','MechanicalCenterCW','MechanicalCenterDW','UserSizeWidth','UserSizeLength','MechanicalArea','ImageArea','Camera','Bank','Side','QualityRelevant','ExceedsQuality','UUID'];
+  const imgKeys=['TypeName','ClassName','DefectUUID','Time','Camera','Bank','SizeX','SizeY','Planes','BitPerChannel','LinePitch','ImagePixelCWmin','ImagePixelDWmin','ScaleX','ScaleY','ImageUUID'];
+  $('#mdetail').innerHTML=`<div style="padding:8px 10px;border-bottom:1px solid var(--line)"><div style="font-size:15px;font-weight:600;display:flex;align-items:center;gap:7px">${icon}${esc(df.TypeName||inf.TypeName||'')} <span class="muted" style="font-weight:400">· Class ${esc(df.ClassName||inf.ClassName||'')}</span></div>
+    <div class="muted">${df.DefectId!=null?'DefectId '+df.DefectId+' · ':''}${esc(df.Time||inf.Time||'')}${d.file&&i==null?' · lỗi này không có trong period đang mở':''}</div>
+    ${i!=null?`<div style="margin-top:6px;display:flex;gap:6px">${d.info.channels.length?`<button class="xbin" data-row="${i}" title="Tải về file .bin của lỗi này (6 kênh ảnh + đặc trưng)">⬇ Xuất .bin</button>`:''}<button class="xcsv" data-row="${i}" title="Tải về file CSV của lỗi này, giống file xuất từ DataViewer nhà máy">⬇ Xuất CSV</button></div>`:''}</div>
+    <div class="chgrid" id="mchgrid"></div>
+    ${d.defect?`<div style="padding:6px 10px 0" class="muted">THÔNG TIN LỖI (database)</div><div class="kv">${keys.filter(k=>k in df).map(k=>row(k,df[k])).join('')}</div>`:''}
+    <div style="padding:6px 10px 0" class="muted">FILE ẢNH ${d.info.source?'('+d.info.source.toUpperCase()+')':''}</div>
+    <div class="kv">${d.info.path?row('Đường dẫn',d.info.path):row('Đường dẫn','(không tìm thấy)')}${imgKeys.filter(k=>inf[k]!=null).map(k=>row(k,inf[k])).join('')}</div>
+    ${d.defect?`<details style="padding:0 10px 10px"><summary class="muted" style="cursor:pointer;padding:4px 0">Tất cả ${Object.keys(df).length} trường của bảng defect</summary><div class="kv" style="padding:4px 0">${Object.entries(df).map(([k,v])=>row(k,v)).join('')}</div></details>`:''}${featureSection()}`;
+  renderDetailImages();
+  // a defect of the open period: features from the database; a stand-alone .bin: the block inside the file
+  attachFeatures($('#mdetail'), d.row!=null?()=>api('features',{p:P,row:d.row}):()=>Promise.resolve({blocks:d.info.features||[],fcols:[]}));
+}
+
+// ---------------- channel names ----------------
+function buildChNamesUI(){ $('#chnames').innerHTML=[...Array(NCH).keys()].map(k=>`<label style="display:flex;align-items:center;gap:5px">${k+1} <input data-ch="${k}" value="${esc(CH_NAMES[k]||'')}" style="width:90px"></label>`).join('') }
+function applyChNames(list){ CH_NAMES=(list&&list.length?list:DEFAULT_CH_NAMES).slice(); buildChNamesUI(); buildChanButtons();
+  if($('#pg-mos').classList.contains('on')) renderMosaic(true); if(MS.detail&&MS.detail.info) renderDetailImages(); if(S.sel>=0) selectDefect(S.sel,false,false) }
+async function saveChNames(list){ const r=await api('settings',{channel_names:JSON.stringify(list)}); applyChNames(r.channel_names); $('#chmsg').textContent=T('Đã lưu.') }
+$('#chsave').onclick=()=>saveChNames([...$$('#chnames input')].map(x=>x.value.trim()));
+$('#chreset').onclick=()=>saveChNames(null);
+buildChNamesUI();
+
+// ---------------- feature name lists (per plant) ----------------
+let FNAMES={names:null,offset:null,active:null};
+async function loadFeatNames(r){ r=r||await api('featnames'); FNAMES={names:r.names,offset:r.offset,active:r.active}; buildFeatNamesUI(r); return r }
+function buildFeatNamesUI(r){
+  const rows=r.lists.map(l=>`<tr><td><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="fnact" value="${esc(l.name)}" ${l.name===r.active?'checked':''}> ${esc(l.name)}</label></td>
+    <td class="muted">${l.count} tên (${l.min}–${l.max})</td>
+    <td>Độ lệch <input type="number" data-off="${esc(l.name)}" value="${l.offset??''}" placeholder="tự động" style="width:80px"></td>
+    <td style="white-space:nowrap"><button data-exp="${esc(l.name)}" title="Tải danh sách này về dạng file .txt (mỗi dòng: số = tên)">⬇ Xuất</button> <button data-del="${esc(l.name)}">✕ Xóa</button></td></tr>`).join('');
+  $('#fntable').innerHTML='<thead><tr><th>Danh sách</th><th>Số tên</th><th></th><th></th></tr></thead><tbody>'+
+    `<tr><td><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="fnact" value="" ${!r.active?'checked':''}> Không dùng tên (chỉ số thứ tự)</label></td><td></td><td></td><td></td></tr>`+rows+'</tbody>';
+  $$('#fntable input[name=fnact]').forEach(x=>x.onchange=()=>fnPost({action:'activate',name:x.value}));
+  $$('#fntable [data-del]').forEach(b=>b.onclick=()=>{ if(confirm(T('Xóa danh sách "'+b.dataset.del+'"?'))) fnPost({action:'delete',name:b.dataset.del}) });
+  $$('#fntable [data-exp]').forEach(b=>b.onclick=()=>exportFeatList(b.dataset.exp));
+  $$('#fntable [data-off]').forEach(x=>x.onchange=()=>fnPost({action:'offset',name:x.dataset.off,offset:x.value}));
+}
+// download a list as "N = name" lines (UTF-8 with BOM, CRLF): the same format "Thêm file .txt" reads back
+async function exportFeatList(name){
+  try{ const r=await fetch('/api/featnames',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get',name})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error||r.statusText);
+    const ks=Object.keys(j.names).map(Number).sort((a,b)=>a-b);
+    const txt='\ufeff'+ks.map(k=>k+' = '+j.names[k]).join('\r\n')+'\r\n';
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));
+    a.download=name.replace(/[\\/:*?"<>|]+/g,'_')+'.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    $('#fnmsg').textContent=T('Đã xuất')+' "'+name+'" ('+ks.length+' '+T('tên')+').';
+  }catch(e){ $('#fnmsg').textContent='Lỗi: '+e.message } }
+async function fnPost(body){ try{ const r=await fetch('/api/featnames',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error||r.statusText); await loadFeatNames(j); refreshOpenFeatures(); return j }
+  catch(e){ $('#fnmsg').textContent='Lỗi: '+e.message; throw e } }
+// text files from Windows may be UTF-8, UTF-16 or ANSI
+function decodeText(buf){ const b=new Uint8Array(buf);
+  if(b[0]===0xFF&&b[1]===0xFE) return new TextDecoder('utf-16le').decode(buf);
+  if(b[0]===0xFE&&b[1]===0xFF) return new TextDecoder('utf-16be').decode(buf);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{return new TextDecoder('windows-1252').decode(buf)} }
+$('#fnadd').onclick=()=>$('#fnfile').click();
+$('#fnfile').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  const name=f.name.replace(/\.[^.]+$/,''); const text=decodeText(await f.arrayBuffer());
+  const r=await fnPost({action:'add',name,text}).catch(()=>null);
+  if(r) $('#fnmsg').textContent=`Đã thêm "${name}" và chọn làm danh sách đang dùng.` };
+let _featRefreshers=new Set();
+function refreshOpenFeatures(){ _featRefreshers.forEach(f=>{try{f()}catch{}}) }
+// value #k of a block -> name in the active list (only for the image-defect block, see Settings)
+function featLabeler(block){ const N=FNAMES.names; if(!N) return null;
+  if(!(block.name==='FS5D-ImageBlobber'||block.name===''||block.name==='(file .bin)')) return null;
+  let off=FNAMES.offset; if(off==null){ const mx=Math.max(...Object.keys(N).map(Number)); off=Math.max(0,mx+1-block.values.length) }
+  return k=>({no:k+off,name:N[k+off]}) }
+
+// ---------------- feature values (defectdata.FeatureSetData / .bin feature block) ----------------
+let FEAT={open:false,hideZero:false};
+try{Object.assign(FEAT,JSON.parse(localStorage.getItem('fs5d_feat')||'{}'))}catch{}
+function saveFEAT(){try{localStorage.setItem('fs5d_feat',JSON.stringify(FEAT))}catch{}}
+function featureSection(){return `<details class="featsec" ${FEAT.open?'open':''}><summary>Đặc trưng (features)</summary><div class="featbody muted">Mở để tải…</div></details>`}
+function fmtFeat(v){ if(v==null||!Number.isFinite(v)) return String(v); if(v===0) return '0';
+  const a=Math.abs(v); return a>=1e6||a<1e-4?v.toExponential(4):(+v.toPrecision(7)).toString() }
+// loader() -> {blocks:[{name,values}], fcols:[{F0..F19}]}; loaded only when the section is opened
+function attachFeatures(root,loader){ const sec=root.querySelector('.featsec'); if(!sec) return; let data=null;
+  const render=()=>{ const body=sec.querySelector('.featbody'); if(!data) return;
+    if(!data.blocks.length){body.innerHTML='Lỗi này không có dữ liệu đặc trưng.';return}
+    const nz=b=>b.values.filter(x=>x!==0).length;
+    sec.querySelector('summary').textContent='Đặc trưng (features) — '+data.blocks.map(b=>`${b.values.length} giá trị`).join(' + ');
+    const q=(FEAT.q||'').toLowerCase();
+    body.innerHTML=`<div class="feattools"><label><input type="checkbox" class="fz" ${FEAT.hideZero?'checked':''}> Ẩn giá trị 0</label>
+      <input type="search" class="fq" placeholder="Tìm tên đặc trưng…" value="${esc(FEAT.q||'')}">
+      <span class="muted">${FNAMES.active?'Tên theo danh sách: '+esc(FNAMES.active):'Chưa chọn danh sách tên → đánh số #0, #1… (thêm file .txt trong Cài đặt)'}</span></div>`+
+      data.blocks.map(b=>{ const L=featLabeler(b);
+        const cells=b.values.map((v,k)=>{ if(FEAT.hideZero&&v===0) return '';
+          if(!L) return q&&!('#'+k).includes(q)?'':`<div class="${v===0?'z':''}"><i>#${k}</i><span>${fmtFeat(v)}</span></div>`;
+          const t=L(k), nm=t.name||('#'+k); if(q&&!nm.toLowerCase().includes(q)) return '';
+          return `<div class="${v===0?'z':''}" title="${esc(nm)} — số ${t.no} trong danh sách, giá trị #${k}"><i>${t.no}</i><span class="n">${esc(nm)}</span><span class="v">${fmtFeat(v)}</span></div>` }).join('');
+        return `<div style="margin:4px 0 2px;color:var(--text-secondary)">${esc(b.name||'Khối đặc trưng')} · ${b.values.length} giá trị, ${nz(b)} khác 0</div>
+        <div class="featgrid ${L?'named':''}">${cells}</div>` }).join('')+
+      (data.fcols||[]).filter(f=>Object.values(f).some(x=>x)).map(f=>`<div style="margin:8px 0 2px;color:var(--text-secondary)">Cột F0…F19 (bảng defectdata)</div><div class="featgrid">${Object.entries(f).map(([k,v])=>`<div><i>${k}</i><span>${fmtFeat(v)}</span></div>`).join('')}</div>`).join('');
+    body.classList.remove('muted');
+    body.querySelector('.fz').onchange=e=>{FEAT.hideZero=e.target.checked;saveFEAT();render()};
+    const fq=body.querySelector('.fq'); fq.oninput=()=>{FEAT.q=fq.value; const pos=fq.selectionStart; render(); const n=sec.querySelector('.fq'); n.focus(); n.setSelectionRange(pos,pos)} };
+  _featRefreshers.clear(); _featRefreshers.add(render);
+  const load=async()=>{ if(data) return render(); sec.querySelector('.featbody').textContent='Đang tải… (lần đầu mỗi period mất vài giây để lập chỉ mục)';
+    try{data=await loader(); render()}catch(e){sec.querySelector('.featbody').innerHTML=`<span class="err" style="padding:0">${esc(e.message)}</span>`} };
+  sec.addEventListener('toggle',()=>{FEAT.open=sec.open;saveFEAT(); if(sec.open) load()});
+  if(sec.open) load() }
+
+// ---------------- multi-selection (Ctrl+click / Shift+click) and CSV export ----------------
+const MSEL=new Set(); let SEL_ANCHOR=null;
+function selChanged(){ updateSelBars(); drawMap(); renderList();
+  $$('#mspacer .tile').forEach(el=>el.classList.toggle('msel',MSEL.has(+el.dataset.i))) }
+function toggleSel(i){ MSEL.has(i)?MSEL.delete(i):MSEL.add(i); SEL_ANCHOR=i; selChanged() }
+function rangeSel(list,i){ const a=list.indexOf(SEL_ANCHOR??i), b=list.indexOf(i); if(b<0) return;
+  const [x,y]=a<0?[b,b]:[Math.min(a,b),Math.max(a,b)]; for(let k=x;k<=y;k++) MSEL.add(list[k]); SEL_ANCHOR=i; selChanged() }
+function clearSel(){ MSEL.clear(); SEL_ANCHOR=null; selChanged() }
+function updateSelBars(){ $$('.selbar').forEach(el=>{ el.classList.toggle('on',MSEL.size>0);
+  el.innerHTML=MSEL.size?`Đã chọn <b>${fint(MSEL.size)}</b> lỗi <button class="selcsv">⬇ Xuất CSV</button><button class="selclr">Bỏ chọn</button>`:'' }) }
+document.addEventListener('click',e=>{
+  if(e.target.closest('.selcsv')) exportCSV([...MSEL].sort((a,b)=>S.cols.t[a]-S.cols.t[b]), e.target.closest('.selcsv'));
+  else if(e.target.closest('.selclr')) clearSel();
+  else if(e.target.closest('[data-selall]')){ const w=e.target.closest('[data-selall]').dataset.selall, list=w==='map'?S.visible:MS.list;
+    if(list.length>50000&&!confirm(T('Chọn')+' '+fint(list.length)+' '+T('lỗi? Xuất CSV nhiều lỗi như vậy có thể mất vài phút và file rất lớn.'))) return;
+    list.forEach(i=>MSEL.add(i)); selChanged() }
+  else if(e.target.closest('button.xcsv')) exportCSV([+e.target.closest('button.xcsv').dataset.row], e.target.closest('button.xcsv'));
+});
+// one defect -> the DataViewer layout ("name,value" lines); several -> one table, a row per defect
+async function exportCSV(rows,btn){ if(!rows.length) return;
+  const old=btn?btn.textContent:''; if(btn){btn.disabled=true; btn.textContent=T('Đang tạo file…')}
+  try{ const r=await fetch('/api/exportcsv',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p:P,rows})});
+    if(!r.ok){let m;try{m=(await r.json()).error}catch{m=r.statusText} throw new Error(m)}
+    const name=(r.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/)?.[1]||'defects.csv';
+    const a=document.createElement('a'); a.href=URL.createObjectURL(await r.blob()); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    if(btn) btn.textContent=T('✓ Đã xuất');
+  }catch(err){ alert(T('Không xuất được CSV:')+' '+T(err.message)); if(btn) btn.textContent=old }
+  finally{ if(btn){ btn.disabled=false; setTimeout(()=>{btn.textContent=old},2500) } } }
+
+async function selectDefect(i,center=false,scrollList=true){
+  S.sel=i; drawMap(); mosaicSync(i);
+  if(scrollList){const k=S.visible.indexOf(i); if(k>=0){const top=k*RH; if(top<dls.scrollTop||top>dls.scrollTop+dls.clientHeight-2*RH) dls.scrollTop=top-dls.clientHeight/2}}
+  const c=S.cols; $('#dbody').innerHTML='<div class="muted" style="padding:12px">Đang tải…</div>';
+  $('#dnav').innerHTML=`<span class="muted" style="text-transform:none">↑/↓ để chuyển</span>`;
+  try{
+    const [d,di]=await Promise.all([api('defect',{p:P,row:i}),api('dinfo',{p:P,row:i}).catch(()=>null)]); if(S.sel!==i) return;
+    const df=d.defect;
+    // same image source as the Mosaic tab (.bin found by defect UUID, else .bmp); every channel, click = enlarge
+    const chans=di&&di.channels.length?di.channels:null;
+    let imgs=chans?`<div class="chgrid" style="padding:0;border:0;width:100%">${chans.map((c,k)=>`<figure data-ch="${k}"><img src="${dimgURL(i,k,0)}" alt=""><figcaption>${esc(chLabel(k))}</figcaption></figure>`).join('')}</div>`
+      :d.images.map(im=>im._found?`<div class="imgcard"><img src="/api/image?p=${encodeURIComponent(P)}&row=${im._row}" title="Phóng to: nhấn"><div class="cap">Camera ${im.Camera} · ${im.SizeX}×${im.SizeY}px · ${im.BitPerChannel}bit</div></div>`
+      :`<div class="noimg">Không tìm thấy file ảnh (camera ${im.Camera}, ${im.SizeX}×${im.SizeY} px).<br><span class="mono">${esc(im.URL)}</span><br><a href="#" onclick="$('#tabs [data-p=set]').click();return false" style="color:var(--accent)">Cài đặt thư mục ảnh…</a></div>`).join('');
+    if(!chans&&!d.images.length) imgs='<div class="noimg">Không có bản ghi ảnh cho lỗi này.</div>';
+    const key=['DefectId','Time','TypeName','ClassName','MechanicalCenterCW','MechanicalCenterDW','UserSizeWidth','UserSizeLength','MechanicalArea','MechanicalDiagonal','ImageArea','Camera','Bank','Side','PanelIdx','QualityRelevant','ExceedsQuality','UUID'];
+    const row=(k,v)=>`<div>${esc(k)}</div><div class="mono">${esc(typeof v==='number'&&!Number.isInteger(v)?v.toFixed(4):v)}</div>`;
+    $('#dbody').innerHTML=`<div style="padding:8px 10px;border-bottom:1px solid var(--line)"><div style="font-size:15px;font-weight:600;display:flex;align-items:center;gap:7px">${defectIcon(i,22)}${esc(df.TypeName)} <span class="muted" style="font-weight:400">· Class ${esc(df.ClassName)}</span></div>
+      <div class="muted">DefectId ${df.DefectId} · ${esc(df.Time)} · DW từ đầu period ${fmt(c.dw[i],2)} m</div>
+      <div style="margin-top:6px;display:flex;gap:6px">${chans?`<button class="xbin" data-row="${i}" title="Tải về file .bin của lỗi này (6 kênh ảnh + đặc trưng)">⬇ Xuất .bin</button>`:''}<button class="xcsv" data-row="${i}" title="Tải về file CSV của lỗi này, giống file xuất từ DataViewer nhà máy">⬇ Xuất CSV</button></div></div>
+      <div class="imgbox">${imgs}</div>
+      <div class="kv">${key.map(k=>row(k,df[k])).join('')}</div>
+      <details style="padding:0 10px 10px"><summary class="muted" style="cursor:pointer;padding:4px 0">Tất cả ${Object.keys(df).length} trường của bảng defect</summary><div class="kv" style="padding:4px 0">${Object.entries(df).map(([k,v])=>row(k,v)).join('')}</div></details>${featureSection()}`;
+    attachFeatures($('#dbody'),()=>api('features',{p:P,row:i}));
+    $$('#dbody .chgrid figure').forEach(f=>f.onclick=()=>openModal(`Ảnh lỗi ${df.DefectId} — ${chans.length} kênh`,`<div style="display:flex;gap:8px;padding:10px;background:#000;overflow:auto">${chans.map((c,k)=>
+      `<figure style="margin:0;text-align:center;${k===+f.dataset.ch?'outline:2px solid var(--accent)':''}"><img src="${dimgURL(i,k,0)}" style="image-rendering:pixelated;height:min(68vh,${c.h*2}px)"><figcaption class="muted" style="font-size:12px">${esc(chLabel(k))}</figcaption></figure>`).join('')}</div>`));
+    $$('#dbody .imgcard img').forEach(im=>{im.onclick=()=>{openModal('Ảnh lỗi '+df.DefectId,`<div style="padding:10px;text-align:center;background:#000"><img src="${im.src}" style="image-rendering:pixelated;width:${Math.min(4,600/im.naturalWidth)*im.naturalWidth}px"></div>`)};
+      im.onerror=()=>{im.parentNode.innerHTML='<div class="noimg">Lỗi mở ảnh</div>'}});
+  }catch(e){$('#dbody').innerHTML=`<div class="err">${esc(e.message)}</div>`}
+}
+// "⬇ Xuất .bin" in either detail panel: fetch the file, then save it under the name the server gives
+document.addEventListener('click',async e=>{ const b=e.target.closest('button.xbin'); if(!b) return;
+  const old=b.textContent; b.disabled=true; b.textContent='Đang tạo file…';
+  try{ const r=await fetch(`/api/exportbin?p=${encodeURIComponent(P)}&row=${b.dataset.row}`);
+    if(!r.ok){let m;try{m=(await r.json()).error}catch{m=r.statusText} throw new Error(m)}
+    const name=(r.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/)?.[1]||'defect.bin';
+    const a=document.createElement('a'); a.href=URL.createObjectURL(await r.blob()); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    b.textContent=r.headers.get('X-FS5D-Export')==='original'?'✓ Đã xuất (file gốc)':'✓ Đã xuất';
+  }catch(err){ alert(T('Không xuất được .bin:')+' '+T(err.message)); b.textContent=old }
+  finally{ b.disabled=false; setTimeout(()=>{b.textContent=old},2500) } });
+$('#dlexport').onclick=()=>{const c=S.cols,m=S.mask; const lines=['DefectId;Time;Type;Class;CW_mm;DW_m;W_mm;L_mm;Area_mm2;Camera'];
+  for(const i of S.order) if(m[i]) lines.push([c.id[i],relTime(c.t[i]),S.meta.types[c.type[i]],c.cls[i],c.cw[i].toFixed(2),c.dw[i].toFixed(3),c.w[i].toFixed(3),c.l[i].toFixed(3),c.area[i].toFixed(3),c.cam[i]===255?-1:c.cam[i]].join(';'));   // 255 = stored Camera -1
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'}));a.download=`defects_${S.summary.name}.csv`;a.click()};
+
+// ---------------- stats ----------------
+function drawStatsIfOn(){ if($('#pg-stats').classList.contains('on')) drawStats() }
+$('#tbin').onchange=drawStats;
+function groupOf(t){return S.hilite.has(t)?'h'+t:(S.typeSlot[t]>=0?'s'+t:'o')}
+function seriesList(){ const out=[]; S.typeRank.forEach(t=>{ if(S.typeSlot[t]>=0||S.hilite.has(t)) out.push({key:groupOf(t),name:S.meta.types[t],color:typeColor(t)}) });
+  if(S.typeRank.some(t=>S.typeSlot[t]<0&&!S.hilite.has(t))) out.push({key:'o',name:'Khác',color:OTHER}); return out; }
+function drawStats(){
+  if(!S.meta) return; const c=S.cols,m=S.mask,n=S.n;
+  const ser=seriesList(), sidx=Object.fromEntries(ser.map((s,k)=>[s.key,k]));
+  const leg=ser.map(s=>`<span><i class="sw" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
+  $('#trendleg').innerHTML=leg; $('#cwleg').innerHTML=leg;
+  const bin=+$('#tbin').value, nb=Math.ceil((S.tmax+1)/bin), tr=Array.from({length:nb},()=>new Float64Array(ser.length));
+  const x0=S.xr[0], cwb=100, ncw=Math.ceil((S.xr[1]-x0)/cwb), cwh=Array.from({length:ncw},()=>new Float64Array(ser.length));
+  const T=S.meta.types.length, mat=Array.from({length:T},()=>({}));
+  let tot=0, big=0;
+  for(let i=0;i<n;i++){ if(!m[i]) continue; tot++; const s=sidx[groupOf(c.type[i])];
+    tr[Math.min(nb-1,Math.floor(c.t[i]/bin))][s]++; const k=Math.floor((c.cw[i]-x0)/cwb); if(k>=0&&k<ncw) cwh[k][s]++;
+    const mt=mat[c.type[i]]; mt[c.cls[i]]=(mt[c.cls[i]]||0)+1; if(c.cls[i]>=5) big++; }
+  const km=S.ymax/1000;
+  const topT=S.typeRank.map(t=>[t,Object.values(mat[t]).reduce((a,b)=>a+b,0)]).sort((a,b)=>b[1]-a[1])[0];
+  $('#kpis').innerHTML=`<div class="kpi"><div class="v">${fint(tot)}</div><div class="l">Lỗi (theo bộ lọc)</div></div>
+    <div class="kpi"><div class="v">${fmt(tot/Math.max(km,1e-9),0)}</div><div class="l">Lỗi / km băng (${fmt(km,2)} km)</div></div>
+    <div class="kpi"><div class="v">${fmt(tot/Math.max(S.tmax/3600,1e-9),0)}</div><div class="l">Lỗi / giờ</div></div>
+    <div class="kpi"><div class="v">${fint(big)}</div><div class="l">Lỗi class ≥ 5</div></div>
+    <div class="kpi"><div class="v" style="font-size:17px;padding-top:4px">${topT&&topT[1]?esc(S.meta.types[topT[0]]):'–'}</div><div class="l">Loại nhiều nhất ${topT&&topT[1]?'('+fint(topT[1])+')':''}</div></div>`;
+  stackChart($('#trend'),tr,ser,k=>{const d=new Date((S.meta.t0+k*bin)*1000);return d.toLocaleTimeString(DTLOC(),{hour:'2-digit',minute:'2-digit',hour12:false})},
+    k=>{const a=new Date((S.meta.t0+k*bin)*1000),b=new Date((S.meta.t0+(k+1)*bin)*1000);const f=d=>d.toLocaleTimeString(DTLOC(),{hour:'2-digit',minute:'2-digit',hour12:false});return f(a)+' – '+f(b)});
+  stackChart($('#cwhist'),cwh,ser,k=>fint(x0+k*cwb),k=>`CW ${fint(x0+k*cwb)} … ${fint(x0+(k+1)*cwb)} mm`);
+  // matrix
+  const cls=S.classes; let h='<thead><tr><th>Type</th>'+cls.map(k=>`<th class="n" style="text-align:right">Cl ${k}</th>`).join('')+'<th style="text-align:right">Tổng</th></tr></thead><tbody>';
+  const colTot={};
+  S.typeRank.forEach(t=>{const r=mat[t],s=Object.values(r).reduce((a,b)=>a+b,0); if(!s) return;
+    h+=`<tr><td><i class="sw" style="display:inline-block;vertical-align:-1px;margin-right:6px;background:${typeColor(t)}"></i>${esc(S.meta.types[t])}</td>`+cls.map(k=>{colTot[k]=(colTot[k]||0)+(r[k]||0);return `<td class="n">${r[k]?fint(r[k]):'<span class="muted">·</span>'}</td>`}).join('')+`<td class="n"><b>${fint(s)}</b></td></tr>`});
+  h+=`<tr><td><b>Tổng</b></td>${cls.map(k=>`<td class="n"><b>${fint(colTot[k]||0)}</b></td>`).join('')}<td class="n"><b>${fint(tot)}</b></td></tr></tbody>`;
+  $('#matrix').innerHTML=h;
+}
+function setupCanvas(cvs){const r=cvs.getBoundingClientRect(),d=devicePixelRatio||1;cvs.width=Math.round(r.width*d);cvs.height=Math.round(r.height*d);const ctx=cvs.getContext('2d');ctx.setTransform(d,0,0,d,0,0);return {ctx,w:r.width,h:r.height}}
+function stackChart(cvs,bins,ser,lab,tipLab){
+  const {ctx,w,h}=setupCanvas(cvs); const m={l:52,r:10,t:8,b:24}, pw=w-m.l-m.r, ph=h-m.t-m.b;
+  const tots=bins.map(b=>b.reduce((a,x)=>a+x,0)), ymax=Math.max(1,...tots), st=niceStep(ymax,5), top=Math.ceil(ymax/st)*st;
+  ctx.font='11px Segoe UI'; ctx.strokeStyle=cv('--grid'); ctx.fillStyle=cv('--text-muted'); ctx.textAlign='right';
+  for(let y=0;y<=top;y+=st){const py=Math.round(m.t+ph-y/top*ph)+.5;ctx.beginPath();ctx.moveTo(m.l,py);ctx.lineTo(m.l+pw,py);ctx.stroke();ctx.fillText(fint(y),m.l-6,py+4)}
+  const bw=pw/bins.length, gap=bw>6?2:(bw>3?1:0); ctx.textAlign='center';
+  const every=Math.ceil(60/bw);
+  bins.forEach((b,k)=>{let y=0; const x=m.l+k*bw+gap/2, ww=Math.max(1,bw-gap);
+    b.forEach((v,s)=>{ if(!v) return; const y1=m.t+ph-(y+v)/top*ph, y0=m.t+ph-y/top*ph; ctx.fillStyle=ser[s].color;
+      const hh=Math.max(0,y0-y1-(y>0?1:0)); ctx.fillRect(x,y1,ww,hh); y+=v});
+    if(k%every===0){ctx.fillStyle=cv('--text-muted');ctx.fillText(lab(k),m.l+k*bw+bw/2,h-8)}});
+  ctx.strokeStyle=cv('--line');ctx.beginPath();ctx.moveTo(m.l,m.t+ph+.5);ctx.lineTo(m.l+pw,m.t+ph+.5);ctx.stroke();
+  cvs.onmousemove=e=>{const r=cvs.getBoundingClientRect(),k=Math.floor((e.clientX-r.left-m.l)/bw); if(k<0||k>=bins.length){hideTip();return}
+    const b=bins[k]; tip.innerHTML=`<div class="h">${tipLab(k)}</div><div>Tổng: <b>${fint(tots[k])}</b></div>`+ser.map((s,j)=>b[j]?`<div style="display:flex;gap:6px;align-items:center"><i class="sw" style="background:${s.color}"></i>${esc(s.name)}<span style="margin-left:auto;padding-left:10px">${fint(b[j])}</span></div>`:'').join(''); placeTip(e)};
+  cvs.onmouseleave=hideTip;
+}
+
+// ---------------- profiles ----------------
+const profState={loaded:false,rows:[],cur:null,table:null};
+// FS5D profile tables: number in the table name -> profile name (from the user's system)
+const PROFILE_NAMES={1048576:'Optic Fineline',2097152:'Optic Zebra',4194304:'Optic Automotive',8388608:'Degree Zebra'};
+function profileLabel(n){const k=n.replace(/^profile_/,''); return PROFILE_NAMES[k]||n}
+async function initProfiles(){
+  if(profState.loaded||!S.summary) return; profState.loaded=true;
+  const pt=$('#ptable'); pt.innerHTML=''; S.summary.tables.filter(t=>t.name.startsWith('profile_')&&t.rows).forEach(t=>{const o=new Option(`${profileLabel(t.name)} (${fint(t.rows)})`,t.name); o.title=t.name; pt.add(o)});
+  pt.onchange=()=>{pt.blur(); loadProfiles()}; if(pt.options.length) loadProfiles(); else $('#plist tbody').innerHTML='<tr><td colspan=5 class="muted">Không có dữ liệu profile</td></tr>';
+}
+async function loadProfiles(){
+  const t=$('#ptable').value; profState.table=t; $('#plist tbody').innerHTML='<tr><td colspan=5 class="muted">Đang tải…</td></tr>';
+  const r=await api('profiles',{p:P,t}); profState.rows=r.rows; // ProfileId,Time,PosYStart,Channel,Min,Max,Mean,StdDev,StartPos,EndPos
+  $('#plist tbody').innerHTML=r.rows.map((x,i)=>`<tr data-i="${i}"><td class="n">${x[0]}</td><td>${esc(x[1])}</td><td class="n">${fmt(x[6],3)}</td><td class="n">${fmt(x[4],2)}</td><td class="n">${fmt(x[5],2)}</td></tr>`).join('');
+  drawProfTrend(); selectProfile(0);
+}
+// Profile tab: Up/Down arrow = previous/next row (not page scroll)
+addEventListener('keydown',e=>{ if(!$('#pg-prof').classList.contains('on')||/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp') return; e.preventDefault(); if(!profState.rows.length) return;
+  const n=(profState.curIdx??0)+(e.key==='ArrowDown'?1:-1); if(n>=0&&n<profState.rows.length) selectProfile(n)});
+$('#plist').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]'); if(tr) selectProfile(+tr.dataset.i)});
+async function selectProfile(i){ if(!profState.rows.length) return; $$('#plist tr.sel').forEach(x=>x.classList.remove('sel')); const tr=$(`#plist tr[data-i="${i}"]`); if(tr){tr.classList.add('sel'); tr.scrollIntoView({block:'nearest'})} profState.curIdx=i;
+  const d=await api('profile',{p:P,t:profState.table,row:i}); profState.cur=d; profState.curIdx=i; drawProfile(); drawProfTrend()}
+function drawProfile(){
+  const d=profState.cur; if(!d) return; const {ctx,w,h}=setupCanvas($('#pchart')); const v=d.values, n=v.length;
+  const xs=d.positions&&d.positions.length===n?d.positions:v.map((_,k)=>d.StartPos+(d.EndPos-d.StartPos)*k/Math.max(1,n-1));
+  $('#pinfo2').textContent=`ID ${d.ProfileId} · ${d.Time} · Channel ${d.Channel} · ${n} điểm · Mean ${fmt(d.Mean,3)} · Std ${fmt(d.StdDev,3)}`;
+  // y-range = Min/Max recorded by the scanner (edge spikes outside the measured area are clipped)
+  let lo=d.Min, hi=d.Max; if(!(Number.isFinite(lo)&&Number.isFinite(hi)&&hi>lo)){const s=[...v].filter(Number.isFinite).sort((a,b)=>a-b);lo=s[0]??0;hi=s[s.length-1]??1}
+  lineChart(ctx,w,h,xs,[{v,color:cv('--s1')}],lo,hi,'CW (mm)',k=>`CW ${fmt(xs[k],1)} mm: <b>${fmt(v[k],3)}</b>`,$('#pchart'));
+}
+function drawProfTrend(){
+  const rows=profState.rows; if(!rows.length) return; const {ctx,w,h}=setupCanvas($('#ptrend'));
+  const t0=new Date(rows[0][1].replace(' ','T')).getTime()/1000; const xs=rows.map(r=>new Date(r[1].replace(' ','T')).getTime()/1000-t0);
+  const mean=rows.map(r=>r[6]),mn=rows.map(r=>r[4]),mx=rows.map(r=>r[5]);
+  const q=(a,p)=>{const s=a.filter(Number.isFinite).sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*p))]??0};
+  const lo=q(mn,0.02), hi=q(mx,0.98);
+  lineChart(ctx,w,h,xs,[{v:mean,color:cv('--s1'),band:[mn,mx]}],lo,hi,null,k=>`${esc(rows[k][1])}<br>Mean <b>${fmt(mean[k],3)}</b> · Min ${fmt(mn[k],2)} · Max ${fmt(mx[k],2)}`,$('#ptrend'),
+    x=>new Date((t0+x)*1000).toLocaleTimeString(DTLOC(),{hour:'2-digit',minute:'2-digit',hour12:false}), profState.curIdx, k=>selectProfile(k));
+}
+function lineChart(ctx,w,h,xs,series,lo,hi,xlabel,tipf,cvs,xfmt,markIdx,onclick){
+  if(!(w>0&&h>0)) return;   // canvas hidden (tab not shown)
+  const m={l:56,r:12,t:10,b:xlabel?34:24},pw=w-m.l-m.r,ph=h-m.t-m.b; if(hi<=lo){hi=lo+1}
+  const pad=(hi-lo)*0.05; lo-=pad; hi+=pad; const x0=xs[0],x1=xs[xs.length-1]||1;
+  const X=x=>m.l+(x-x0)/((x1-x0)||1)*pw, Y=y=>m.t+ph-(y-lo)/(hi-lo)*ph;
+  ctx.font='11px Segoe UI';ctx.strokeStyle=cv('--grid');ctx.fillStyle=cv('--text-muted');ctx.textAlign='right';
+  const st=niceStep(hi-lo,5); for(let y=Math.ceil(lo/st)*st;y<=hi;y+=st){const py=Math.round(Y(y))+.5;ctx.beginPath();ctx.moveTo(m.l,py);ctx.lineTo(m.l+pw,py);ctx.stroke();ctx.fillText(fmt(y,st<1?2:0),m.l-6,py+4)}
+  ctx.textAlign='center'; const sx=niceStep(x1-x0,8); for(let x=Math.ceil(x0/sx)*sx;x<=x1;x+=sx){ctx.fillText(xfmt?xfmt(x):fint(x),X(x),m.t+ph+15)}
+  if(xlabel) ctx.fillText(xlabel,m.l+pw/2,h-4);
+  if(lo<0&&hi>0){ctx.strokeStyle=cv('--line');ctx.beginPath();ctx.moveTo(m.l,Y(0));ctx.lineTo(m.l+pw,Y(0));ctx.stroke()}
+  ctx.save();ctx.beginPath();ctx.rect(m.l,m.t,pw,ph);ctx.clip();
+  for(const s of series){
+    if(s.band){ctx.fillStyle=s.color+'33';ctx.beginPath();s.band[1].forEach((y,k)=>k?ctx.lineTo(X(xs[k]),Y(y)):ctx.moveTo(X(xs[k]),Y(y)));for(let k=xs.length-1;k>=0;k--)ctx.lineTo(X(xs[k]),Y(s.band[0][k]));ctx.fill()}
+    ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.lineJoin='round';ctx.beginPath();let on=false;s.v.forEach((y,k)=>{if(!Number.isFinite(y)){on=false;return}on?ctx.lineTo(X(xs[k]),Y(y)):ctx.moveTo(X(xs[k]),Y(y));on=true});ctx.stroke()}
+  if(markIdx!=null&&xs[markIdx]!=null){ctx.strokeStyle=cv('--text-secondary');ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(X(xs[markIdx]),m.t);ctx.lineTo(X(xs[markIdx]),m.t+ph);ctx.stroke();ctx.setLineDash([])}
+  ctx.restore();
+  const img=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height);
+  const near=e=>{const r=cvs.getBoundingClientRect(),x=x0+(e.clientX-r.left-m.l)/pw*(x1-x0);let a=0,b=xs.length-1;while(a<b){const md=(a+b)>>1;if(xs[md]<x)a=md+1;else b=md}return a};
+  cvs.onmousemove=e=>{const k=near(e);ctx.putImageData(img,0,0);const s=series[0],px=X(xs[k]),py=Y(s.v[k]);
+    ctx.strokeStyle=cv('--text-muted');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px,m.t);ctx.lineTo(px,m.t+ph);ctx.stroke();
+    ctx.fillStyle=s.color;ctx.strokeStyle=cv('--surface-1');ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,4.5,0,7);ctx.fill();ctx.stroke();
+    tip.innerHTML=tipf(k);placeTip(e)};
+  cvs.onmouseleave=()=>{ctx.putImageData(img,0,0);hideTip()};
+  cvs.onclick=onclick?e=>onclick(near(e)):null; cvs.style.cursor=onclick?'pointer':'crosshair';
+}
+
+// ---------------- tables ----------------
+const tabState={loaded:false,t:null,off:0,lim:100,total:0,schema:null,filter:null};
+function initTables(){
+  if(!S.summary) return; if(tabState.loaded) return; tabState.loaded=true;
+  $('#tlist tbody').innerHTML=S.summary.tables.map(t=>`<tr data-t="${t.name}" style="cursor:pointer"><td>${t.name}</td><td class="n">${fint(t.rows)}</td><td class="muted">${t.format||t.error}</td></tr>`).join('');
+  openTable(S.summary.tables.find(t=>t.name==='defect')?'defect':S.summary.tables[0].name);
+}
+$('#tlist').addEventListener('click',e=>{const tr=e.target.closest('tr[data-t]'); if(tr) openTable(tr.dataset.t)});
+async function openTable(t){
+  $$('#tlist tr').forEach(r=>r.classList.toggle('sel',r.dataset.t===t));
+  tabState.t=t; tabState.off=0; tabState.filter=null; $('#fval').value='';
+  tabState.schema=await api('schema',{p:P,t}); const sc=tabState.schema;
+  $('#ttitle').innerHTML=`${t} <span class="muted" style="text-transform:none;letter-spacing:0">· ${fint(sc.rows)} dòng · ${sc.columns.length} cột · ${sc.dynamic?'Dynamic':'Fixed'} rows</span>`;
+  $('#fcol').innerHTML=sc.columns.filter(c=>!c.blob).map(c=>`<option>${c.name}</option>`).join('');
+  loadRows();
+}
+async function loadRows(){
+  const sc=tabState.schema, f=tabState.filter; $('#tgrid').innerHTML='<tbody><tr><td class="muted">Đang tải…'+(f?' (lọc quét toàn bảng, có thể mất vài giây)':'')+'</td></tr></tbody>';
+  try{
+    const r=await api('rows',{p:P,t:tabState.t,offset:tabState.off,limit:tabState.lim,...(f||{})}); tabState.total=r.total;
+    let h='<thead><tr><th class="muted">#</th>'+sc.columns.map(c=>`<th title="${c.type}${c.nullable?' NULL':''}">${c.name}<div class="muted" style="font-weight:400;font-size:10px">${c.type}</div></th>`).join('')+'</tr></thead><tbody>';
+    for(const row of r.rows){ h+=`<tr><td class="muted n">${row[0]+1}</td>`+sc.columns.map((c,k)=>{const v=row[k+1];
+      if(v===null) return '<td class="null">NULL</td>';
+      if(c.blob) return v?`<td class="blob" data-row="${row[0]}" data-col="${c.name}">[BLOB ${fint(v)} B]</td>`:'<td class="muted">[0 B]</td>';
+      if(typeof v==='number') return `<td class="n">${Number.isInteger(v)?v:v.toFixed(4)}</td>`;
+      return `<td>${esc(v)}</td>`}).join('')+'</tr>'}
+    $('#tgrid').innerHTML=h+'</tbody>';
+    $('#ppos').textContent=r.total?`${fint(r.offset+1)}–${fint(Math.min(r.total,r.offset+r.rows.length))} / ${fint(r.total)}`:'0 dòng';
+  }catch(e){$('#tgrid').innerHTML=`<tbody><tr><td class="err">${esc(e.message)}</td></tr></tbody>`}
+}
+$('#pprev').onclick=()=>{tabState.off=Math.max(0,tabState.off-tabState.lim);loadRows()};
+$('#pnext').onclick=()=>{if(tabState.off+tabState.lim<tabState.total){tabState.off+=tabState.lim;loadRows()}};
+$('#pgo').onchange=e=>{tabState.off=Math.max(0,(+e.target.value||1)-1);loadRows()};
+$('#fgo').onclick=()=>{tabState.filter={col:$('#fcol').value,op:$('#fop').value,val:$('#fval').value};tabState.off=0;loadRows()};
+$('#fval').onkeydown=e=>{if(e.key==='Enter')$('#fgo').click()};
+$('#fclr').onclick=()=>{tabState.filter=null;tabState.off=0;$('#fval').value='';loadRows()};
+$('#exp').onclick=()=>{ if(!tabState.t) return; const big=S.summary.tables.find(t=>t.name===tabState.t);
+  if(big&&big.size>2e8&&!confirm(T('Bảng này lớn ('+fmt(big.size/1e6,0)+' MB). Xuất CSV có thể mất vài phút. Tiếp tục?'))) return;
+  const src=`/api/export?p=${encodeURIComponent(P)}&t=${tabState.t}`;
+  if(APPWIN) appSave('src='+encodeURIComponent(src)); else location.href=src };
+$('#tgrid').addEventListener('click',async e=>{const td=e.target.closest('td.blob'); if(!td) return;
+  const q={p:P,t:tabState.t,row:td.dataset.row,col:td.dataset.col};
+  const show=async fmtv=>{const r=await api('blob',{...q,fmt:fmtv});
+    let body; if(r.values){const v=r.values; body=`<pre>${v.length} giá trị ${fmtv}:\n`+v.slice(0,3000).map((x,k)=>k+': '+x).join('\n')+(v.length>3000?'\n…':'')+'</pre>'}
+    else{const hx=r.hex; let s=''; for(let o=0;o<hx.length/2;o+=16){const b=hx.slice(o*2,o*2+32);s+=o.toString(16).padStart(6,'0')+'  '+b.match(/../g).join(' ').padEnd(48)+'  '+b.match(/../g).map(x=>{const c=parseInt(x,16);return c>=32&&c<127?String.fromCharCode(c):'.'}).join('')+'\n'} body=`<pre>${esc(s)}${r.size>4096?'… (hiển thị 4096 / '+fint(r.size)+' byte)':''}</pre>`}
+    openModal(`${tabState.t}.${q.col} dòng ${+q.row+1} — ${fint(r.size)} byte`,`<div class="toolbar"><button data-f="hex">Hex</button><button data-f="f64">double[]</button><button data-f="f32">float[]</button><a class="muted" href="/api/blob?${new URLSearchParams({...q,download:1})}">Tải file .bin</a></div>`+body);
+    $$('#mbody [data-f]').forEach(b=>b.onclick=()=>show(b.dataset.f))};
+  show('hex')});
+function openModal(t,html){$('#mtitle').textContent=t;$('#mbody').innerHTML=html;$('#modal').style.display='flex'}
+$('#mclose').onclick=()=>$('#modal').style.display='none'; $('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').style.display='none'};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').style.display='none'});
+
+// ---------------- settings ----------------
+function showRootStatus(r){
+  $('#isaved').textContent='Đã lưu. '+r.image_roots.map((x,k)=>x+(!r.exists[k]?' (không tồn tại!)':r.indexed[k]==='building'?' — đang quét tên file…':r.indexed[k]!=null?` ✓ ${fint(r.indexed[k])} file`:' ✓')).join(' · ');
+  return r.indexed.some(x=>x==='building')}
+$('#isave').onclick=async()=>{let r=await api('settings',{image_roots:$('#iroots').value}); let busy=showRootStatus(r);
+  while(busy){await new Promise(s=>setTimeout(s,1000)); r=await api('settings'); busy=showRootStatus(r)}
+  MS.avail.clear(); MS.availStale=false;          // image folders changed: re-check which defects have images
+  if(S.sel>=0) selectDefect(S.sel)};
+function buildStyleUI(){
+  if(!S.meta) return;
+  const opts=Object.entries(SYMBOL_NAMES);
+  $('#symtable').innerHTML='<thead><tr><th>Type</th><th>Ký hiệu</th><th></th><th class="n" style="text-align:right">Số lỗi</th><th title="Loại lỗi được bật sẵn khi mở period và khi bấm Đặt lại">Hiện khi mở</th></tr></thead><tbody>'+S.typeRank.map(t=>{const n=S.meta.types[t],sym=symbolByName(n);
+    const src=STYLE.symbols[n]?'đã chỉnh':(CONFIRMED_SYMBOLS[n]?'✓ nhà máy':'tạm');
+    return `<tr><td>${esc(n)}</td><td><span class="symprev">${symIcon(sym,NEUTRAL_SYM,20)}</span> <select data-type="${esc(n)}">${opts.map(([k,lbl])=>`<option value="${k}" ${k===sym?'selected':''}>${lbl}</option>`).join('')}</select></td><td class="muted">${src}</td><td class="n">${fint(S.typeCount[t])}</td><td style="text-align:center"><input type="checkbox" class="defon" data-type="${esc(n)}" ${DEFAULT_TYPES.some(x=>x.toLowerCase()===(n||'').toLowerCase())?'checked':''}></td></tr>`}).join('')+'</tbody>';
+  // "Hiện khi mở": saved at once; keeps names of types that are not in this period
+  $$('#symtable input.defon').forEach(cb=>cb.onchange=()=>{
+    const here=new Set(S.meta.types.map(x=>(x||'').toLowerCase()));
+    const keep=DEFAULT_TYPES.filter(x=>!here.has(x.toLowerCase()));
+    saveDefaultTypes(keep.concat([...$$('#symtable input.defon')].filter(x=>x.checked).map(x=>x.dataset.type))).then(()=>{$('#ssaved').textContent=T('Đã lưu.')}) });
+  $('#clstable').innerHTML='<thead><tr><th>Class</th><th>Màu</th></tr></thead><tbody>'+[1,2,3,4,5,6,7,8,9,10].map(k=>`<tr><td>Class ${k}</td><td><input type="color" data-cls="${k}" value="${classColor(k)}" style="width:60px;height:22px;padding:0 2px"></td></tr>`).join('')+'</tbody>';
+  $$('#symtable select').forEach(sel=>sel.onchange=()=>{sel.previousElementSibling.innerHTML=symIcon(sel.value,NEUTRAL_SYM,20)});
+}
+function readStyleUI(){ const st={symbols:{},class_colors:{}};
+  $$('#symtable select').forEach(sel=>{const n=sel.dataset.type; if(sel.value!==(CONFIRMED_SYMBOLS[n]||PLACEHOLDER_SYMBOLS[n]||'dot')) st.symbols[n]=sel.value});
+  $$('#clstable input').forEach(inp=>{const k=inp.dataset.cls; if(inp.value.toLowerCase()!==DEFAULT_CLASS_COLORS[k]) st.class_colors[k]=inp.value});
+  return st }
+async function saveStyle(st){ const r=await api('settings',{style:JSON.stringify(st)}); STYLE=r.style||st; _iconCache.clear();
+  buildStyleUI(); if(S.meta){buildFilterUI(); drawMap()} $('#ssaved').textContent='Đã lưu.' }
+$('#ssave').onclick=()=>saveStyle(readStyleUI());
+$('#sreset').onclick=()=>{ if(confirm(T('Xóa mọi chỉnh sửa ký hiệu/màu và dùng lại mặc định?'))) saveStyle({symbols:{},class_colors:{}}) };
+
+// ---------------- program memory (remembered periods, cache) ----------------
+function fmtBytes(b){return b>=1e9?fmt(b/1e9,2)+' GB':b>=1e6?fmt(b/1e6,1)+' MB':fmt(b/1e3,0)+' KB'}
+function showMemory(r){
+  if($('#memram')) $('#memram').textContent=r.ram?fmtBytes(r.ram[0])+(r.ram[1]!=null?' ('+T('riêng')+' '+fmtBytes(r.ram[1])+')':'')+' · '+r.periods_open+' period':'–';
+  $('#memlist').innerHTML=r.recent.length?'<thead><tr><th>Thư mục period đã nhớ</th><th></th><th></th></tr></thead><tbody>'+r.recent.map(x=>
+    `<tr><td class="mono">${esc(x.path)}</td><td class="muted">${x.exists?(x.path===P?'đang mở':''):'không còn trên ổ đĩa'}</td><td><button data-f="${esc(x.path)}" title="Quên thư mục này">✕ Quên</button></td></tr>`).join('')+'</tbody>'
+    :'<tbody><tr><td class="muted">Không nhớ thư mục nào (ngoài period đang mở).</td></tr></tbody>';
+  if(r.data_root) $('#memlist').insertAdjacentHTML('afterbegin',`<caption style="text-align:left;padding:4px 0" class="muted">${esc(T('Thư mục mẹ đang dùng'))}: <span class="mono">${esc(r.data_root)}</span></caption>`);
+  $$('#memlist button[data-f]').forEach(b=>b.onclick=()=>memAction({forget:b.dataset.f}));
+}
+$('#memfree').onclick=async e=>{ const b=e.currentTarget; b.disabled=true; try{ await memAction({free:1}) } finally{ b.disabled=false } };
+async function memAction(params){ const r=await api('memory',params); showMemory(r);
+  if(r.freed!=null) $('#memmsg').textContent='Đã xóa '+fmtBytes(r.freed)+'.';
+  const pr=await api('periods',{p:P}); const sel=$('#period'); sel.innerHTML=''; pr.periods.forEach(x=>sel.add(new Option(x.name,x.path))); sel.value=P }
+$('#memforget').onclick=()=>{ if(confirm(T('Quên tất cả thư mục period đã nhớ? (Dữ liệu trên ổ đĩa không bị xóa.)'))) memAction({forget_all:1}) };
+async function openPeriodPath(p){ try{await api('summary',{p}); P=p; $('#oplist').innerHTML=''; await init(); $('#tabs [data-p=map]').click()}catch(e){alert(T(e.message))} }
+$('#oopen').onclick=()=>{const p=$('#opath').value.trim().replace(/^"|"$/g,''); if(p) openPeriodPath(p)};
+// native Windows dialogs, opened by the local server (a web page cannot read real local paths itself)
+async function pickPath(kind,start,btn){ const old=btn.textContent; btn.disabled=true; btn.textContent='Đang mở hộp thoại…';
+  try{return await api('pick',{kind,start,title:T(kind==='bin'?'Chọn file .bin':'Chọn thư mục')})}catch(e){alert(T(e.message));return {}} finally{btn.disabled=false;btn.textContent=old} }
+$('#opick').onclick=async e=>{const r=await pickPath('period',$('#opath').value||P,e.currentTarget); if(!r.path) return;
+  $('#opath').value=r.path;
+  if(!r.periods) return openPeriodPath(r.path);
+  if(r.periods.length===1) return openPeriodPath(r.periods[0]);
+  $('#oplist').innerHTML=r.periods.length?'<div class="muted" style="margin-bottom:4px">Thư mục này chứa các khung thời gian sau — chọn một:</div>'+r.periods.map(x=>`<button class="pp" data-p="${esc(x)}" style="margin:0 6px 6px 0">${esc(x.slice(r.path.length).replace(/^[\\/]+/,'')||x.split(/[\\/]/).pop())}</button>`).join('')
+    :'<div class="err" style="padding:0">Thư mục này không phải period FS5D và không chứa period nào.</div>';
+  $$('#oplist .pp').forEach(b=>b.onclick=()=>openPeriodPath(b.dataset.p));
+  if(r.periods.length){ const pr=await api('periods',{p:P}); const sel=$('#period'); sel.innerHTML=''; pr.periods.forEach(x=>sel.add(new Option(x.name,x.path))); sel.value=P }};
+$('#ipick').onclick=async e=>{const lines=$('#iroots').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  const r=await pickPath('folder',lines[lines.length-1]||P,e.currentTarget); if(!r.path) return;
+  if(!lines.some(x=>x.toLowerCase()===r.path.toLowerCase())) lines.push(r.path);
+  $('#iroots').value=lines.join('\n'); $('#isave').click()};
+$('#bpick').onclick=async e=>{const r=await pickPath('bin',$('#mbinpath').value,e.currentTarget); if(!r.path) return; $('#mbinpath').value=r.path; $('#mbinopen').click()};
+
+window.onLangChange=()=>{
+  renderPeriodChips();
+  if(S.meta){ buildFilterUI(); applyFilter(); buildStyleUI(); if(S.sel>=0) selectDefect(S.sel,false,false) }
+  if($('#pg-mos').classList.contains('on')) renderMosaic(true);
+  if(profState.cur&&$('#pg-prof').classList.contains('on')){drawProfile();drawProfTrend()}
+  if(tabState.loaded&&tabState.t&&$('#pg-tab').classList.contains('on')) loadRows();
+  if($('#pg-set').classList.contains('on')) api('memory').then(showMemory).catch(()=>{});
+};
+$$('#langsw button').forEach(b=>b.onclick=()=>setLang(b.dataset.l));
+$$('#themesw button').forEach(b=>b.onclick=()=>applyTheme(b.dataset.th,true)); applyTheme(THEME,false);
+setLang(LANG);
+loadFeatNames().catch(()=>{});
+init().catch(e=>{$('#loadmsg').textContent='Lỗi: '+e.message});
+</script>
+</body>
+</html>

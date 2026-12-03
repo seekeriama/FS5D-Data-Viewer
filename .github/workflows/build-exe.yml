@@ -1,0 +1,84 @@
+name: Build FS5D_Viewer.exe
+
+# Run by hand: Actions tab -> "Build FS5D_Viewer.exe" -> Run workflow
+# (No longer runs on a release: releases only attach the Rust build, see build-rust.yml)
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package type"
+        type: choice
+        default: onefile
+        options:
+          - onefile   # a single FS5D_Viewer.exe file
+          - folder    # a FS5D_Viewer\ folder (starts faster)
+      ui:
+        description: "User interface"
+        type: choice
+        default: window
+        options:
+          - browser-console     # opens in the browser, with a terminal window
+          - browser-noconsole   # opens in the browser, no terminal window
+          - window              # own window (pywebview + WebView2)
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      PKG_MODE: ${{ inputs.package || 'onefile' }}
+      UI_MODE: ${{ inputs.ui || 'window' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install PyInstaller (and pywebview if needed)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          if ("$env:UI_MODE" -eq "window") { python -m pip install --upgrade pywebview }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $piArgs = @('--noconfirm', '--clean', '--name', 'FS5D_Viewer',
+                    '--icon', 'static\fs5d.ico', '--add-data', 'static;static',
+                    '--hidden-import', 'tkinter', '--hidden-import', 'tkinter.filedialog')
+          if ("$env:PKG_MODE" -eq "folder") { $piArgs += '--onedir' } else { $piArgs += '--onefile' }
+          switch ($env:UI_MODE) {
+            "browser-console"   { $piArgs += '--console' }
+            "browser-noconsole" { $piArgs += '--noconsole' }
+            "window"            { $piArgs += '--noconsole' }
+          }
+          if ("$env:UI_MODE" -eq "window") {
+            $piArgs += @('--hidden-import', 'webview', '--hidden-import', 'clr', '--collect-all', 'webview')
+          } else {
+            $piArgs += @('--exclude-module', 'webview', '--exclude-module', 'clr', '--exclude-module', 'pythonnet')
+          }
+          python -m PyInstaller @piArgs fs5d_viewer.py
+
+      - name: Upload the result (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: FS5D_Viewer-${{ env.PKG_MODE }}-${{ env.UI_MODE }}
+          path: ${{ env.PKG_MODE == 'folder' && 'dist/FS5D_Viewer/' || 'dist/FS5D_Viewer.exe' }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Rename the exe for the Release
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: Copy-Item "dist\FS5D_Viewer.exe" "dist\FS5D_Viewer-python.exe"
+
+      - name: Upload to the Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/FS5D_Viewer-python.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

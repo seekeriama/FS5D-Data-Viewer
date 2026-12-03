@@ -1,0 +1,564 @@
+Dist. Length BB
+Dist. Width BB
+Dist. Length Std
+Dist. Width Std
+Core Length
+Core Width
+Core Length 50%
+Core Width 50%
+Core Length 75%
+Core Width 75%
+MinVal
+MaxVal
+Thickness
+Height
+Depth
+TBF.IntensMax
+TBF.IntensMin
+TBF.IntensMean
+TBF.IntensVolAbove
+TBF.IntensVolBelow
+TDF.IntensMax
+RBF.IntensMax
+RBF.IntensMin
+Hw.BlobId
+Hw.TdfArea [px]
+Hw.RbfArea [px]
+Hw.TbfArea [px]
+Hw.OpticArea [px]
+Hw.Length [mm]
+Hw.Width [mm]
+Pattern 1
+Pattern 2
+Opt.AspectRatio
+Opt.Diagonal BB [mm]
+Opt.Length BB [mm]
+Opt.Width BB [mm]
+Opt.Length Std [mm]
+Opt.Width Std [mm]
+Opt.Area Thresh1 [mm²]
+Opt.Area Thresh2 [mm²]
+Opt.Area Thresh3 [mm²]
+Opt.AreaDarkThresh1
+Opt.AreaDarkThresh2
+Opt.AreaDarkThresh3
+Opt.AreaBrightThresh1
+Opt.AreaBrightThresh2
+Opt.AreaBrightThresh3
+Opt.RatioDarkArea1ToArea
+Opt.RatioDarkArea2ToArea
+Opt.RatioDarkArea3ToArea
+Opt.RatioDarkArea1ToDarkArea1
+Opt.RatioDarkArea2ToDarkArea1
+Opt.RatioDarkArea3ToDarkArea1
+Opt.SumDarkAreaToArea
+Opt.SumDarkAreaToDarkArea1
+Opt.RatioBrightArea1ToArea
+Opt.RatioBrightArea2ToArea
+Opt.RatioBrightArea3ToArea
+Opt.RatioBrightArea1ToBrightArea1
+Opt.RatioBrightArea2ToBrightArea1
+Opt.RatioBrightArea3ToBrightArea1
+Opt.SumBrightAreaToArea
+Opt.SumBrightAreaToBrightArea1
+Opt.Hist_1Percent
+Opt.Hist_10Percent
+Opt.Hist_25Percent
+Opt.Hist_50Percent
+Opt.Hist_75Percent
+Opt.Hist_90Percent
+Opt.Hist_99Percent
+Opt.BlobMinVal
+Opt.BlobMaxVal
+Opt.BlobMeanVal
+Opt.BlobRangeVal
+Opt.BlobStdDevVal
+Opt.BlobSkewnessVal
+Opt.BlobKurtosisVal
+Opt.DiffMedianToMeanVal
+Opt.BlobVolume
+Opt.BlobCount
+Opt.BlobId
+Opt.BlobMaxLength [mm]
+Opt.BlobMaxWidth [mm]
+Opt.SurrMeanVal
+Opt.SurrStdDevVal
+Opt.DiffBlobToSurrVal
+Opt.RatioMaxToMeanVal
+Opt.RatioDiffMaxMeanToSumMaxMeanVal
+Opt.RatioDiffMinMeanToSumMinMeanVal
+Opt.DiffBlobMaxToSurrMeanVal
+Opt.DiffBlobMinToSurrMeanVal
+Opt.Compactness
+Opt.Roundness
+Opt.AreaToBBoxArea
+Opt.AlphaPrincipalAxis
+Opt.PrincipalAxisMoment1
+Opt.PrincipalAxisMoment2
+Opt.RatioPrincipalAxisMoments
+Opt.Length.TotalImage [mm]
+Opt.ImageBlobArea
+Opt.Width.TotalImage [mm]
+Opt.DarkAspectRatio [mm]
+Opt.DarkDiagonal [mm]
+Opt.DarkLength [mm]
+Opt.DarkWidth [mm]
+Opt.BrightAspectRatio [mm]
+Opt.BrightDiagonal [mm]
+Opt.BrightLength [mm]
+Opt.BrightWidth [mm]
+Opt.DarkArea 50% [mm²]
+Opt.DarkDiagonal 50% [mm]
+Opt.DarkLenght 50% [mm]
+Opt.DarkLengthThreshold2 [mm]
+Opt.DarkLengthThreshold3 [mm]
+Opt.DarkWidth 50% [mm]
+Opt.DarkWidthThreshold2 [mm]
+Opt.DarkWidthThreshold3 [mm]
+Opt.BrightArea 50% [mm²]
+Opt.BrightDiagonal 50% [mm]
+Opt.BrightLenght 50% [mm]
+Opt.BrightLengthThreshold2 [mm]
+Opt.BrightLengthThreshold3 [mm]
+Opt.BrightWidth 50% [mm]
+Opt.BrightWidthThreshold2 [mm]
+Opt.BrightWidthThreshold3 [mm]
+Opt.Area.TotalImage [mm²]
+Opt.AreaToBB.TotalImage
+Opt.Num. Sub Blobs
+Opt.Mean Sub Blob Area [pix]
+Faint.AspectRatio
+Faint.Diagonal BB [mm]
+Faint.Length BB [mm]
+Faint.Width BB [mm]
+Faint.Length Std [mm]
+Faint.Width Std [mm]
+Faint.Area Thresh1 [mm²]
+Faint.AreaDarkThresh1
+Faint.AreaBrightThresh1
+Faint.RatioDarkArea1ToArea
+Faint.RatioBrightArea1ToArea
+Faint.Hist_1Percent
+Faint.Hist_10Percent
+Faint.Hist_25Percent
+Faint.Hist_50Percent
+Faint.Hist_75Percent
+Faint.Hist_90Percent
+Faint.Hist_99Percent
+Faint.BlobMinVal
+Faint.BlobMaxVal
+Faint.BlobMeanVal
+Faint.BlobRangeVal
+Faint.BlobStdDevVal
+Faint.DiffMedianToMeanVal
+Faint.BlobVolume
+Faint.BlobCount
+Faint.BlobId
+Faint.BlobMaxLength [mm]
+Faint.BlobMaxWidth [mm]
+Faint.SurrMeanVal
+Faint.SurrStdDevVal
+Faint.DiffBlobToSurrVal
+Faint.RatioMaxToMeanVal
+Faint.RatioDiffMaxMeanToSumMaxMeanVal
+Faint.RatioDiffMinMeanToSumMinMeanVal
+Faint.DiffBlobMaxToSurrMeanVal
+Faint.DiffBlobMinToSurrMeanVal
+Faint.Compactness
+Faint.Roundness
+Faint.AreaToBBoxArea
+Faint.AlphaPrincipalAxis
+Faint.PrincipalAxisMoment1
+Faint.PrincipalAxisMoment2
+Faint.RatioPrincipalAxisMoments
+Faint.Length.TotalImage [mm]
+Faint.ImageBlobArea
+Faint.Width.TotalImage [mm]
+Faint.DarkAspectRatio [mm]
+Faint.DarkDiagonal [mm]
+Faint.DarkLength [mm]
+Faint.DarkWidth [mm]
+Faint.BrightAspectRatio [mm]
+Faint.BrightDiagonal [mm]
+Faint.BrightLength [mm]
+Faint.BrightWidth [mm]
+Faint.Area.TotalImage [mm²]
+Faint.AreaToBB.TotalImage
+Faint.Num. Sub Blobs
+Faint.Mean Sub Blob Area [pix]
+TBF.B.AspectRatio
+TBF.B.Diagonal BB [mm]
+TBF.B.Length BB [mm]
+TBF.B.Width BB [mm]
+TBF.B.Length Std [mm]
+TBF.B.Width Std [mm]
+TBF.B.Area Thresh1 [mm²]
+TBF.B.Area Thresh2 [mm²]
+TBF.B.Area Thresh3 [mm²]
+TBF.B.RatioBrightArea2ToArea
+TBF.B.RatioBrightArea3ToArea
+TBF.B.SumBrightAreaToArea
+TBF.B.Hist_1Percent
+TBF.B.Hist_10Percent
+TBF.B.Hist_25Percent
+TBF.B.Hist_50Percent
+TBF.B.Hist_75Percent
+TBF.B.Hist_90Percent
+TBF.B.Hist_99Percent
+TBF.B.BlobMaxVal
+TBF.B.BlobMeanVal
+TBF.B.BlobStdDevVal
+TBF.B.BlobSkewnessVal
+TBF.B.BlobKurtosisVal
+TBF.B.DiffMedianToMeanVal
+TBF.B.BlobVolume
+TBF.B.BlobCount
+TBF.B.BlobId
+TBF.B.BlobMaxLength [mm]
+TBF.B.BlobMaxWidth [mm]
+TBF.B.SurrMeanVal
+TBF.B.SurrStdDevVal
+TBF.B.DiffBlobToSurrVal
+TBF.B.RatioDiffMaxMeanToSumMaxMeanVal
+TBF.B.DiffBlobMaxToSurrMeanVal
+TBF.B.Compactness
+TBF.B.Roundness
+TBF.B.AreaToBBoxArea
+TBF.B.AlphaPrincipalAxis
+TBF.B.PrincipalAxisMoment1
+TBF.B.PrincipalAxisMoment2
+TBF.B.RatioPrincipalAxisMoments
+TBF.B.Length.TotalImage [mm]
+TBF.B.ImageBlobArea
+TBF.B.Width.TotalImage [mm]
+TBF.B.BrightArea 50% [mm²]
+TBF.B.BrightDiagonal 50% [mm]
+TBF.B.BrightLenght 50% [mm]
+TBF.B.BrightLengthThreshold2 [mm]
+TBF.B.BrightLengthThreshold3 [mm]
+TBF.B.BrightWidth 50% [mm]
+TBF.B.BrightWidthThreshold2 [mm]
+TBF.B.BrightWidthThreshold3 [mm]
+TBF.B.Area.TotalImage [mm²]
+TBF.B.AreaToBB.TotalImage
+TBF.B.Num. Sub Blobs
+TBF.B.Mean Sub Blob Area [pix]
+TBF.D.AspectRatio
+TBF.D.Diagonal BB [mm]
+TBF.D.Length BB [mm]
+TBF.D.Width BB [mm]
+TBF.D.Length Std [mm]
+TBF.D.Width Std [mm]
+TBF.D.Area Thresh1 [mm²]
+TBF.D.Area Thresh2 [mm²]
+TBF.D.Area Thresh3 [mm²]
+TBF.D.RatioDarkArea2ToArea
+TBF.D.RatioDarkArea3ToArea
+TBF.D.SumDarkAreaToArea
+TBF.D.Hist_1Percent
+TBF.D.Hist_10Percent
+TBF.D.Hist_25Percent
+TBF.D.Hist_50Percent
+TBF.D.Hist_75Percent
+TBF.D.Hist_90Percent
+TBF.D.Hist_99Percent
+TBF.D.BlobMinVal
+TBF.D.BlobMeanVal
+TBF.D.BlobStdDevVal
+TBF.D.BlobSkewnessVal
+TBF.D.BlobKurtosisVal
+TBF.D.DiffMedianToMeanVal
+TBF.D.BlobVolume
+TBF.D.BlobCount
+TBF.D.BlobId
+TBF.D.BlobMaxLength [mm]
+TBF.D.BlobMaxWidth [mm]
+TBF.D.SurrMeanVal
+TBF.D.SurrStdDevVal
+TBF.D.DiffBlobToSurrVal
+TBF.D.RatioDiffMinMeanToSumMinMeanVal
+TBF.D.DiffBlobMinToSurrMeanVal
+TBF.D.Compactness
+TBF.D.Roundness
+TBF.D.AreaToBBoxArea
+TBF.D.AlphaPrincipalAxis
+TBF.D.PrincipalAxisMoment1
+TBF.D.PrincipalAxisMoment2
+TBF.D.RatioPrincipalAxisMoments
+TBF.D.Length.TotalImage [mm]
+TBF.D.ImageBlobArea
+TBF.D.Width.TotalImage [mm]
+TBF.D.DarkArea 50% [mm²]
+TBF.D.DarkDiagonal 50% [mm]
+TBF.D.DarkLenght 50% [mm]
+TBF.D.DarkLengthThreshold2 [mm]
+TBF.D.DarkLengthThreshold3 [mm]
+TBF.D.DarkWidth 50% [mm]
+TBF.D.DarkWidthThreshold2 [mm]
+TBF.D.DarkWidthThreshold3 [mm]
+TBF.D.Area.TotalImage [mm²]
+TBF.D.AreaToBB.TotalImage
+TBF.D.Num. Sub Blobs
+TBF.D.Mean Sub Blob Area [pix]
+TDF.AspectRatio
+TDF.Diagonal BB [mm]
+TDF.Length BB [mm]
+TDF.Width BB [mm]
+TDF.Length Std [mm]
+TDF.Width Std [mm]
+TDF.Area Thresh1 [mm²]
+TDF.Hist_1Percent
+TDF.Hist_10Percent
+TDF.Hist_25Percent
+TDF.Hist_50Percent
+TDF.Hist_75Percent
+TDF.Hist_90Percent
+TDF.Hist_99Percent
+TDF.BlobMaxVal
+TDF.BlobMeanVal
+TDF.BlobStdDevVal
+TDF.DiffMedianToMeanVal
+TDF.BlobVolume
+TDF.BlobCount
+TDF.BlobId
+TDF.BlobMaxLength [mm]
+TDF.BlobMaxWidth [mm]
+TDF.SurrMeanVal
+TDF.SurrStdDevVal
+TDF.DiffBlobToSurrVal
+TDF.RatioDiffMaxMeanToSumMaxMeanVal
+TDF.DiffBlobMaxToSurrMeanVal
+TDF.Compactness
+TDF.Roundness
+TDF.AreaToBBoxArea
+TDF.AlphaPrincipalAxis
+TDF.PrincipalAxisMoment1
+TDF.PrincipalAxisMoment2
+TDF.RatioPrincipalAxisMoments
+TDF.Length.TotalImage [mm]
+TDF.ImageBlobArea
+TDF.Width.TotalImage [mm]
+TDF.Area.TotalImage [mm²]
+TDF.AreaToBB.TotalImage
+TDF.Num. Sub Blobs
+TDF.Mean Sub Blob Area [pix]
+RBF.B.AspectRatio
+RBF.B.Diagonal BB [mm]
+RBF.B.Length BB [mm]
+RBF.B.Width BB [mm]
+RBF.B.Length Std [mm]
+RBF.B.Width Std [mm]
+RBF.B.Area Thresh1 [mm²]
+RBF.B.Area Thresh2 [mm²]
+RBF.B.Area Thresh3 [mm²]
+RBF.B.RatioBrightArea2ToArea
+RBF.B.RatioBrightArea3ToArea
+RBF.B.SumBrightAreaToArea
+RBF.B.Hist_1Percent
+RBF.B.Hist_10Percent
+RBF.B.Hist_25Percent
+RBF.B.Hist_50Percent
+RBF.B.Hist_75Percent
+RBF.B.Hist_90Percent
+RBF.B.Hist_99Percent
+RBF.B.BlobMaxVal
+RBF.B.BlobMeanVal
+RBF.B.BlobStdDevVal
+RBF.B.BlobSkewnessVal
+RBF.B.BlobKurtosisVal
+RBF.B.DiffMedianToMeanVal
+RBF.B.BlobVolume
+RBF.B.BlobCount
+RBF.B.BlobId
+RBF.B.BlobMaxLength [mm]
+RBF.B.BlobMaxWidth [mm]
+RBF.B.SurrMeanVal
+RBF.B.SurrStdDevVal
+RBF.B.DiffBlobToSurrVal
+RBF.B.RatioDiffMaxMeanToSumMaxMeanVal
+RBF.B.DiffBlobMaxToSurrMeanVal
+RBF.B.Compactness
+RBF.B.Roundness
+RBF.B.AreaToBBoxArea
+RBF.B.AlphaPrincipalAxis
+RBF.B.PrincipalAxisMoment1
+RBF.B.PrincipalAxisMoment2
+RBF.B.RatioPrincipalAxisMoments
+RBF.B.Length.TotalImage [mm]
+RBF.B.ImageBlobArea
+RBF.B.Width.TotalImage [mm]
+RBF.B.BrightArea 50% [mm²]
+RBF.B.BrightDiagonal 50% [mm]
+RBF.B.BrightLenght 50% [mm]
+RBF.B.BrightLengthThreshold2 [mm]
+RBF.B.BrightLengthThreshold3 [mm]
+RBF.B.BrightWidth 50% [mm]
+RBF.B.BrightWidthThreshold2 [mm]
+RBF.B.BrightWidthThreshold3 [mm]
+RBF.B.Area.TotalImage [mm²]
+RBF.B.AreaToBB.TotalImage
+RBF.B.Num. Sub Blobs
+RBF.B.Mean Sub Blob Area [pix]
+RBF.D.AspectRatio
+RBF.D.Diagonal BB [mm]
+RBF.D.Length BB [mm]
+RBF.D.Width BB [mm]
+RBF.D.Length Std [mm]
+RBF.D.Width Std [mm]
+RBF.D.Area Thresh1 [mm²]
+RBF.D.Area Thresh2 [mm²]
+RBF.D.Area Thresh3 [mm²]
+RBF.D.RatioDarkArea2ToArea
+RBF.D.RatioDarkArea3ToArea
+RBF.D.SumDarkAreaToArea
+RBF.D.Hist_1Percent
+RBF.D.Hist_10Percent
+RBF.D.Hist_25Percent
+RBF.D.Hist_50Percent
+RBF.D.Hist_75Percent
+RBF.D.Hist_90Percent
+RBF.D.Hist_99Percent
+RBF.D.BlobMinVal
+RBF.D.BlobMeanVal
+RBF.D.BlobStdDevVal
+RBF.D.BlobSkewnessVal
+RBF.D.BlobKurtosisVal
+RBF.D.DiffMedianToMeanVal
+RBF.D.BlobVolume
+RBF.D.BlobCount
+RBF.D.BlobId
+RBF.D.BlobMaxLength [mm]
+RBF.D.BlobMaxWidth [mm]
+RBF.D.SurrMeanVal
+RBF.D.SurrStdDevVal
+RBF.D.DiffBlobToSurrVal
+RBF.D.RatioDiffMinMeanToSumMinMeanVal
+RBF.D.DiffBlobMinToSurrMeanVal
+RBF.D.Compactness
+RBF.D.Roundness
+RBF.D.AreaToBBoxArea
+RBF.D.AlphaPrincipalAxis
+RBF.D.PrincipalAxisMoment1
+RBF.D.PrincipalAxisMoment2
+RBF.D.RatioPrincipalAxisMoments
+RBF.D.Length.TotalImage [mm]
+RBF.D.ImageBlobArea
+RBF.D.Width.TotalImage [mm]
+RBF.D.DarkArea 50% [mm²]
+RBF.D.DarkDiagonal 50% [mm]
+RBF.D.DarkLenght 50% [mm]
+RBF.D.DarkLengthThreshold2 [mm]
+RBF.D.DarkLengthThreshold3 [mm]
+RBF.D.DarkWidth 50% [mm]
+RBF.D.DarkWidthThreshold2 [mm]
+RBF.D.DarkWidthThreshold3 [mm]
+RBF.D.Area.TotalImage [mm²]
+RBF.D.AreaToBB.TotalImage
+RBF.D.Num. Sub Blobs
+RBF.D.Mean Sub Blob Area [pix]
+RBF.Sdw.AspectRatio
+RBF.Sdw.Diagonal BB [mm]
+RBF.Sdw.Length BB [mm]
+RBF.Sdw.Width BB [mm]
+RBF.Sdw.Length Std [mm]
+RBF.Sdw.Width Std [mm]
+RBF.Sdw.Area Thresh1 [mm²]
+RBF.Sdw.Hist_1Percent
+RBF.Sdw.Hist_10Percent
+RBF.Sdw.Hist_25Percent
+RBF.Sdw.Hist_50Percent
+RBF.Sdw.Hist_75Percent
+RBF.Sdw.Hist_90Percent
+RBF.Sdw.Hist_99Percent
+RBF.Sdw.BlobMinVal
+RBF.Sdw.BlobMeanVal
+RBF.Sdw.BlobStdDevVal
+RBF.Sdw.DiffMedianToMeanVal
+RBF.Sdw.BlobVolume
+RBF.Sdw.BlobCount
+RBF.Sdw.BlobId
+RBF.Sdw.BlobMaxLength [mm]
+RBF.Sdw.BlobMaxWidth [mm]
+RBF.Sdw.SurrMeanVal
+RBF.Sdw.SurrStdDevVal
+RBF.Sdw.DiffBlobToSurrVal
+RBF.Sdw.RatioDiffMinMeanToSumMinMeanVal
+RBF.Sdw.DiffBlobMinToSurrMeanVal
+RBF.Sdw.Compactness
+RBF.Sdw.Roundness
+RBF.Sdw.AreaToBBoxArea
+RBF.Sdw.AlphaPrincipalAxis
+RBF.Sdw.PrincipalAxisMoment1
+RBF.Sdw.PrincipalAxisMoment2
+RBF.Sdw.RatioPrincipalAxisMoments
+RBF.Sdw.ImageBlobPerimeter
+RBF.Sdw.ImageBlobArea
+RBF.Sdw.ImageBlobPerimeterToArea
+RBF.Sdw.ImageBlobPerimToSqrtArea
+RBF.Sdw.ImageBlobPerimToPerimBBox
+RBF.Sdw.Num. Sub Blobs
+RBF.Sdw.Mean Sub Blob Area [pix]
+UF 0 Pattern Value
+UF 1 Pattern Match
+UF 2 Pattern Type
+UF3 Faint.SurrMeanVal < Lookup (Faint.Length BB)
+UF4 RBF.B.BlobMaxVal >= Lookup(RBF.B.Area Thresh1)
+UF5 RBF.B.Area Thresh1 > RBF.D.Area Thresh1
+UF 6 MinVal > Lookup (Area)
+UF 7 TDF.IntensMax > Lookup (TDF.Area Thresh1)
+UF 8 Opt.BlobStdDevVal < Lookup (Opt.Area Thresh1)
+UF9 TDF.Area Thresh1 / TBF.D.Area Thresh1
+UF10 Opt.Area Thresh1 / TBF.D.Area Thresh1
+UF11 Opt.RatioDiffMaxMeanToSumMaxMeanVal < Lookup(Opt.Area Thresh1)
+UF12 TBF.IntensMin < Lookup (Opt.Length BB)
+UF13 TBF.IntensMean < Lookup (Opt.Length BB)
+UF14 Sum of IntensVolAbove and Below
+UF15 Sum of IntensVolAbove and Below > Lookup (Opt.Area Thresh1)
+UF 16 Defect Height Zone
+UF 17 Opt.Area Thresh1 / Faint.Area Thresh1
+UF 18 TBF.B.Area Thresh1 / TDF.Area Thresh1
+UF 19 TBF.D.Area Thresh1 / TDF.Area Thresh1
+UF 20 TBF.B.Area Thresh1 / Opt.Area Thresh1
+Height % (UF 21)
+UF 22 Opt.Length BB / TBF.D.Length BB
+UF 23 Opt.Length BB / RBF.D.Length BB
+User_Feature_24
+UF 25 Faint.Area Thresh1 / RBF.D.Area Thresh1
+UF 26 Faint.Area Thresh1 / RBF.Sdw.Area Thresh1
+UF 27 Faint.Area Thresh1 / TBF.D.Area Thresh1
+UF 28 Faint.Length BB / TBF.D.Length BB
+UF 29 TBF.D.Area Thresh1 / RBF.D.Area Thresh1
+UF 30 Faint Lenght Std / Optic Lenght Std
+User_Feature_31
+Adapted Optic Length (UF 32)
+Adapted Optic Width (UF 33)
+Adapted Core Length (UF34)
+Adapted Core Width (UF35)
+Faint.Area (UF 36)
+Total Area (UF 37)
+Fill Factor (UF 38)
+Mean Absorbtion (UF 39)
+Total Area 2 (UF 40)
+Ratio Faint Dark/Bright (UF41)
+Ratio Opt T1 Dark/Bright (UF42)
+UF 43 RBF.D.Area 1 / TBF.D.Area 1
+RBF Core Length (UF44)
+RBF Core Width (UF45)
+Contrast (UF46)
+User_Feature_47
+User_Feature_48
+User_Feature_49
+User_Feature_50
+User_Feature_51
+User_Feature_52
+User_Feature_53
+User_Feature_54
+User_Feature_55
+User_Feature_56
+User_Feature_57
+User_Feature_58
+User_Feature_59
+User_Feature_60
+User_Feature_61
+User_Feature_62
+User_Feature_63

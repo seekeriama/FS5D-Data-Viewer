@@ -1,0 +1,112 @@
+name: Build FS5D_Viewer (Rust)
+
+# Run by hand: Actions tab -> "Build FS5D_Viewer (Rust)" -> Run workflow.
+# Or automatically builds & attaches binaries when you publish a Release.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Build for"
+        type: choice
+        default: windows
+        options:
+          - windows
+          - linux
+          - both
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    if: github.event_name == 'release' || inputs.target == 'windows' || inputs.target == 'both'
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      # a Release builds with the version of its tag (v1.4.0 -> 1.4.0): exe file version and Settings tab
+      - name: Version from release tag
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { Write-Host "Tag $env:TAG is not x.y.z, version left as is"; exit 0 }
+          $t = Get-Content Cargo.toml -Raw
+          $t = ([regex]'(?m)^version = "[^"]*"').Replace($t, "version = `"$v`"", 1)
+          Set-Content Cargo.toml $t -NoNewline
+          Write-Host "Cargo.toml version = $v"
+      - name: Build
+        run: cargo build --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FS5D_Viewer-windows
+          path: rust/target/release/FS5D_Viewer.exe
+          if-no-files-found: error
+
+      - name: Rename the Windows exe for the Release
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: Copy-Item "target\release\FS5D_Viewer.exe" "target\release\FS5D_Viewer-rust-windows.exe"
+
+      - name: Attach the Windows exe to the Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: rust/target/release/FS5D_Viewer-rust-windows.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  linux:
+    if: github.event_name == 'release' || inputs.target == 'linux' || inputs.target == 'both'
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libwayland-dev
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Version from release tag
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          v="${TAG#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Tag $TAG is not x.y.z, version left as is"; exit 0; fi
+          sed -i "0,/^version = \".*\"/s//version = \"$v\"/" Cargo.toml
+          echo "Cargo.toml version = $v"
+      - name: Build
+        run: cargo build --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FS5D_Viewer-linux
+          path: rust/target/release/FS5D_Viewer
+          if-no-files-found: error
+
+      - name: Rename the Linux binary for the Release
+        if: github.event_name == 'release'
+        run: cp target/release/FS5D_Viewer target/release/FS5D_Viewer-rust-linux
+
+      - name: Attach the Linux binary to the Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: rust/target/release/FS5D_Viewer-rust-linux
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
