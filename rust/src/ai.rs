@@ -4,20 +4,21 @@
 //!   defect_model.onnx  inputs  image f32 [N, 6, crop, crop] (raw grey 0..255), size f32 [N, 2]
 //!                      output  prob  f32 [N, classes] (softmax)
 //!   model.json         classes, per-type thresholds, input description, cross-validation figures
-//! The model runs on the CPU with tract (pure Rust): no GPU and nothing to install.
+//! Two engines, chosen when building: tract (pure Rust, CPU only, nothing to install; feature `cpu`, the default) or
+//! ONNX Runtime with DirectML (feature `gpu`: any DirectX 12 GPU, else the CPU; onnxruntime.dll and DirectML.dll
+//! next to the exe). Both give the same probabilities (float rounding apart).
 //! A suggestion is "accepted" when its probability reaches the threshold of the suggested type; otherwise it is
 //! Uncertain and the defect is left to the user.
 
 use crate::defectbin::Gray;
 use serde_json::Value as J;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tract_onnx::prelude::*;
+
+#[cfg(not(any(feature = "cpu", feature = "gpu")))]
+compile_error!("build with the `cpu` (default) or the `gpu` feature");
 
 pub const MODEL_FILE: &str = "defect_model.onnx";
 pub const META_FILE: &str = "model.json";
-/// Images per model run (the last batch is padded).
-const BATCH: usize = 8;
 
 pub struct Model {
     pub dir: PathBuf,
@@ -32,7 +33,9 @@ pub struct Model {
     /// cross-validation precision / coverage written by the training (may be missing)
     pub cv_precision: Option<f64>,
     pub cv_coverage: Option<f64>,
-    plan: Arc<TypedRunnableModel>,
+    /// where the model runs, for the UI: "CPU", "GPU (DirectML)"...
+    pub device: String,
+    engine: engine::Engine,
 }
 
 /// AI answer for one defect.
@@ -83,18 +86,7 @@ impl Model {
             return Err(format!("{META_FILE}: mô tả đầu vào không hợp lệ / invalid input description (crop {crop}, channels {channels})"));
         }
         let load_err = |e: String| format!("Không nạp được {MODEL_FILE} / cannot load {MODEL_FILE}: {e}");
-        let onnx = tract_onnx::onnx().model_for_path(dir.join(MODEL_FILE)).map_err(|e| load_err(e.to_string()))?;
-        // tract panics (not an error) when an input index does not exist: check the graph first
-        if onnx.inputs.len() != 2 || onnx.outputs.is_empty() {
-            return Err(load_err(format!("{} đầu vào, {} đầu ra; cần 2 đầu vào (image, size) / {} inputs, {} outputs; 2 inputs (image, size) needed",
-                onnx.inputs.len(), onnx.outputs.len(), onnx.inputs.len(), onnx.outputs.len())));
-        }
-        let plan = Ok(onnx)
-            .and_then(|m| m.with_input_fact(0, f32::fact([BATCH, channels, crop, crop]).into()))
-            .and_then(|m| m.with_input_fact(1, f32::fact([BATCH, 2]).into()))
-            .and_then(|m| m.into_optimized())
-            .and_then(|m| m.into_runnable())
-            .map_err(|e| load_err(e.to_string()))?;
+        let (engine, device) = engine::Engine::load(&dir.join(MODEL_FILE), channels, crop).map_err(load_err)?;
         let f = |k: &str| meta.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite());
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let m = Model {
@@ -107,7 +99,8 @@ impl Model {
             background,
             cv_precision: f("cv_precision"),
             cv_coverage: f("cv_coverage"),
-            plan,
+            device,
+            engine,
         };
         // one dry run: a model with other inputs / outputs fails here, not later in the background
         let test = m.predict(&[m.blank_input()])?;
@@ -123,7 +116,7 @@ impl Model {
 
     /// Short text for the UI: name, types, figures of the cross-validation.
     pub fn summary(&self) -> String {
-        let mut s = format!("{} · {}", self.name, self.classes.join(", "));
+        let mut s = format!("{} · {} · {}", self.name, self.device, self.classes.join(", "));
         if let (Some(p), Some(c)) = (self.cv_precision, self.cv_coverage) {
             s += &format!(" · precision {:.1}%, coverage {:.1}%", p * 100.0, c * 100.0);
         }
@@ -140,10 +133,11 @@ impl Model {
     pub fn predict(&self, inputs: &[Input]) -> Result<Vec<Vec<f32>>, String> {
         let k = self.classes.len();
         let plane = self.channels * self.crop * self.crop;
+        let batch = engine::BATCH;
         let mut out = Vec::with_capacity(inputs.len());
-        for chunk in inputs.chunks(BATCH) {
-            let mut img = vec![0f32; BATCH * plane];
-            let mut size = vec![0f32; BATCH * 2];
+        for chunk in inputs.chunks(batch) {
+            let mut img = vec![0f32; batch * plane];
+            let mut size = vec![0f32; batch * 2];
             for (i, x) in chunk.iter().enumerate() {
                 if x.image.len() != plane {
                     return Err("kích thước đầu vào sai / wrong input size".into());
@@ -151,16 +145,9 @@ impl Model {
                 img[i * plane..(i + 1) * plane].copy_from_slice(&x.image);
                 size[i * 2..i * 2 + 2].copy_from_slice(&x.size);
             }
-            let run = || -> TractResult<Vec<f32>> {
-                let a = tract_ndarray::Array4::from_shape_vec((BATCH, self.channels, self.crop, self.crop), img)?;
-                let b = tract_ndarray::Array2::from_shape_vec((BATCH, 2), size)?;
-                let r = self.plan.run(tvec!(Tensor::from(a).into(), Tensor::from(b).into()))?;
-                // no output: an empty result, refused below as "outputs do not match the classes"
-                let Some(o) = r.first() else { return Ok(vec![]) };
-                Ok(o.to_plain_array_view::<f32>()?.iter().copied().collect())
-            };
-            let v = run().map_err(|e| format!("Lỗi chạy model / model run failed: {e}"))?;
-            if v.len() != BATCH * k {
+            // no output: an empty result, refused below as "outputs do not match the classes"
+            let v = self.engine.run(img, size, self.channels, self.crop).map_err(|e| format!("Lỗi chạy model / model run failed: {e}"))?;
+            if v.len() != batch * k {
                 return Err(format!("{MODEL_FILE}: số đầu ra khác số type / outputs do not match the classes"));
             }
             for i in 0..chunk.len() {
@@ -211,6 +198,112 @@ pub fn prepare(ch: &[Gray], crop: usize, background: &[u8]) -> Result<Input, Str
     Ok(Input { image, size: [(w as f32).ln() - 4.5, (h as f32).ln() - 4.5] })
 }
 
+#[cfg(not(feature = "gpu"))]
+mod engine {
+    //! tract: pure Rust, CPU. One run uses one core (the caller runs several at once).
+    use std::path::Path;
+    use std::sync::Arc;
+    use tract_onnx::prelude::*;
+
+    /// Images per model run (the last batch is padded); 8 wastes less padding than 16 for the same speed.
+    pub const BATCH: usize = 8;
+
+    pub struct Engine(Arc<TypedRunnableModel>);
+
+    impl Engine {
+        pub fn load(path: &Path, channels: usize, crop: usize) -> Result<(Engine, String), String> {
+            let onnx = tract_onnx::onnx().model_for_path(path).map_err(|e| e.to_string())?;
+            // tract panics (not an error) when an input index does not exist: check the graph first
+            if onnx.inputs.len() != 2 || onnx.outputs.is_empty() {
+                return Err(super::io_error(onnx.inputs.len(), onnx.outputs.len()));
+            }
+            let plan = Ok(onnx)
+                .and_then(|m| m.with_input_fact(0, f32::fact([BATCH, channels, crop, crop]).into()))
+                .and_then(|m| m.with_input_fact(1, f32::fact([BATCH, 2]).into()))
+                .and_then(|m| m.into_optimized())
+                .and_then(|m| m.into_runnable())
+                .map_err(|e| e.to_string())?;
+            Ok((Engine(plan), "CPU".into()))
+        }
+
+        /// Probabilities of one padded batch, row after row.
+        pub fn run(&self, img: Vec<f32>, size: Vec<f32>, channels: usize, crop: usize) -> Result<Vec<f32>, String> {
+            let run = || -> TractResult<Vec<f32>> {
+                let a = tract_ndarray::Array4::from_shape_vec((BATCH, channels, crop, crop), img)?;
+                let b = tract_ndarray::Array2::from_shape_vec((BATCH, 2), size)?;
+                let r = self.0.run(tvec!(Tensor::from(a).into(), Tensor::from(b).into()))?;
+                let Some(o) = r.first() else { return Ok(vec![]) };
+                Ok(o.to_plain_array_view::<f32>()?.iter().copied().collect())
+            };
+            run().map_err(|e| e.to_string())
+        }
+    }
+}
+
+#[cfg(feature = "gpu")]
+mod engine {
+    //! ONNX Runtime + DirectML (GPU), else ONNX Runtime on the CPU. onnxruntime.dll / DirectML.dll are loaded from
+    //! the exe folder when the exe starts.
+    use ort::ep;
+    use ort::session::Session;
+    use ort::value::Tensor;
+    use std::path::Path;
+    use std::sync::{Mutex, OnceLock};
+
+    /// Images per model run (the last batch is padded); a fixed size lets DirectML plan the graph once.
+    pub const BATCH: usize = 32;
+
+    /// A session runs one batch at a time.
+    pub struct Engine(Mutex<Session>);
+
+    fn env() -> Result<&'static ort::environment::Environment, String> {
+        static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
+        ENV.get_or_init(|| ort::init().with_name("fs5d").build().map_err(|e| e.to_string())).as_ref().map_err(|e| e.clone())
+    }
+
+    impl Engine {
+        pub fn load(path: &Path, _channels: usize, _crop: usize) -> Result<(Engine, String), String> {
+            let env = env()?;
+            let build = |gpu: bool| -> Result<Session, String> {
+                let mut b = Session::builder(env).map_err(|e| e.to_string())?;
+                if gpu {
+                    // DirectML needs these two off
+                    b = b.with_memory_pattern(false).map_err(|e| e.to_string())?;
+                    b = b.with_parallel_execution(false).map_err(|e| e.to_string())?;
+                    b = b.with_execution_providers([ep::DirectML::default().build().error_on_failure()]).map_err(|e| e.to_string())?;
+                }
+                b = b.with_dimension_override("n", BATCH as i64).map_err(|e| e.to_string())?;
+                b.commit_from_file(path).map_err(|e| e.to_string())
+            };
+            let (s, device) = match build(true) {
+                Ok(s) => (s, "GPU (DirectML)".to_string()),
+                Err(_) => (build(false)?, "CPU (ONNX Runtime)".to_string()),
+            };
+            if s.inputs().len() != 2 || s.outputs().is_empty() {
+                return Err(super::io_error(s.inputs().len(), s.outputs().len()));
+            }
+            Ok((Engine(Mutex::new(s)), device))
+        }
+
+        /// Probabilities of one padded batch, row after row.
+        pub fn run(&self, img: Vec<f32>, size: Vec<f32>, channels: usize, crop: usize) -> Result<Vec<f32>, String> {
+            let a = Tensor::from_array(([BATCH, channels, crop, crop], img)).map_err(|e| e.to_string())?;
+            let b = Tensor::from_array(([BATCH, 2], size)).map_err(|e| e.to_string())?;
+            let mut s = self.0.lock().unwrap_or_else(|p| p.into_inner());
+            let r = s.run(ort::inputs![a, b]).map_err(|e| e.to_string())?;
+            if r.len() == 0 {
+                return Ok(vec![]);
+            }
+            let (_, v) = r[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            Ok(v.to_vec())
+        }
+    }
+}
+
+fn io_error(i: usize, o: usize) -> String {
+    format!("{i} đầu vào, {o} đầu ra; cần 2 đầu vào (image, size) / {i} inputs, {o} outputs; 2 inputs (image, size) needed")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,6 +314,7 @@ mod tests {
     fn ai_matches_onnxruntime() {
         let (Ok(dir), Ok(csv)) = (std::env::var("FS5D_AI_MODEL"), std::env::var("FS5D_AI_EXPECT")) else { return };
         let m = Model::load(Path::new(&dir)).unwrap();
+        eprintln!("AI engine: {}", m.device);
         let txt = std::fs::read_to_string(&csv).unwrap();
         let mut inputs = vec![];
         let mut want = vec![];

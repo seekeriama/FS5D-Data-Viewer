@@ -17,11 +17,19 @@ serde_json = "1"
 crossbeam-channel = "0.5"
 flate2 = "1"
 crc32fast = "1"
-tract-onnx = { version = "0.23", default-features = false }
+# AI engine: tract (pure Rust, CPU) by default; `--no-default-features --features gpu` builds the GPU version
+# with ONNX Runtime + DirectML (any DirectX 12 GPU, else the CPU).
+tract-onnx = { version = "0.23", default-features = false, optional = true }
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-native", "api-24", "directml"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_Console"] }
+
+[features]
+default = ["cpu"]
+cpu = ["dep:tract-onnx"]
+gpu = ["dep:ort"]
 
 [build-dependencies]
 winresource = "0.1"

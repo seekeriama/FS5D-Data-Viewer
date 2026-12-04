@@ -90,7 +90,13 @@ this folder (Open folder…, then Load drop… `drop.csv`).
 ## AI suggestion
 
 The Library tab can suggest the target type of each defect from its 6 images with an image classifier trained on a
-defect library. The model runs on the CPU (no GPU, nothing to install), about 2–3 ms per defect.
+defect library. Two builds, same results:
+
+- `FS5D_Viewer-rust-windows.exe`: the model runs on the CPU (nothing to install), on all cores but one; about
+  20 ms per defect on a 15 W laptop CPU (30,000 defects in 10 minutes).
+- `FS5D_Viewer-rust-windows-gpu.zip`: `FS5D_Viewer_GPU.exe` + `DirectML.dll`, keep both in the same folder. The model
+  runs on the graphics card through DirectML (any DirectX 12 GPU: Intel, AMD, NVIDIA, onboard included), or on the
+  CPU with ONNX Runtime when there is none. The Drop panel shows where it runs next to the model name.
 
 - **📂 Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.

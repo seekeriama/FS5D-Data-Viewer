@@ -86,8 +86,13 @@ lưu `.bmp`) và `<thời gian>_<UUID>.json` (bản ghi lỗi + giá trị đặ
 ## AI đề xuất type
 
 Tab Library đề xuất target type của từng lỗi từ 6 ảnh của nó, bằng một model phân loại ảnh huấn luyện từ thư viện
-lỗi. Model chạy bằng CPU (không cần GPU, không cần cài gì thêm), khoảng 2–3 ms mỗi lỗi. Tab Library chỉ có tiếng Anh
-nên dưới đây dùng nhãn tiếng Anh.
+lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng Anh. Có hai bản, kết quả như nhau:
+
+- `FS5D_Viewer-rust-windows.exe`: model chạy bằng CPU (không cần cài gì thêm), trên mọi nhân trừ một; khoảng 20 ms mỗi
+  lỗi trên CPU laptop 15 W (30.000 lỗi trong 10 phút).
+- `FS5D_Viewer-rust-windows-gpu.zip`: `FS5D_Viewer_GPU.exe` + `DirectML.dll`, để hai file chung một thư mục. Model chạy
+  bằng card đồ hoạ qua DirectML (mọi GPU DirectX 12: Intel, AMD, NVIDIA, kể cả card onboard), hoặc bằng CPU với ONNX
+  Runtime khi không có GPU. Khung Drop ghi nơi model chạy bên cạnh tên model.
 
 - **📂 Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.

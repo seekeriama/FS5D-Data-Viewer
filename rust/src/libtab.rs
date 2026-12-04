@@ -1478,7 +1478,7 @@ fn ai_load(app: &mut App, dir: PathBuf) {
             match r {
                 Ok(m) => {
                     app.st.set("ai_model", json!(m.dir.display().to_string()));
-                    app.lib.status = format!("AI model {} loaded.", m.name);
+                    app.lib.status = format!("AI model {} loaded, runs on {}.", m.name, m.device);
                     app.lib.ai.model = Some(m);
                     app.lib.ai.clear();
                     app.lib.ai.show = AiShow::All;
@@ -1725,7 +1725,7 @@ fn ai_section(app: &mut App, ui: &mut egui::Ui) {
             ui.spinner();
             ui.label("Loading the model…");
         } else if let Some(m) = &app.lib.ai.model {
-            ui.label(RichText::new(&m.name).monospace().small()).on_hover_text(format!("{}\n{}", m.summary(), m.dir.display()));
+            ui.label(RichText::new(format!("{} · {}", m.name, m.device)).monospace().small()).on_hover_text(format!("{}\n{}", m.summary(), m.dir.display()));
         } else {
             ui.label(RichText::new("no model").weak());
         }
