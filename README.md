@@ -32,7 +32,7 @@ Test build of a branch: **Actions** → **Build FS5D_Viewer (Rust)** → **Run w
 | **Statistics** | Same filter panel as the map (Type, Class, camera, plate, size, start / end time). KPIs, defects over time grouped by Type (every type its own series) or Class, interval 10 min … 8 h on whole clock times, or the whole period. Mode **Count** or **Density** (defects per N m², N and the precision are chosen by the user); area = ribbon length × net width, or × the width of the chosen plates when the plate filter is on. Table per interval (with length m and area m²) that can be copied into Excel, distribution across the ribbon (CW), heat map of where the filtered defects sit inside the real plates (all plates or one plate; across = Cross (ERS) as % of the plate width, down = Down as % of the plate length, so 2016 / 2018 / 1202 plates are combined), Type × Class matrix |
 | **Profile** | The `profile_*` tables (Optic Fineline, Zebra, Automotive, Degree Zebra), chart across CW, Mean trend with a Min…Max band; adjustable Y scale (Auto, outliers ignored, manual; Alt + wheel zoom, drag to pan, double-click = Auto) |
 | **Data tables** | Every table of the period, paged, column filters (contains, =, !=, >, <, >=, <=), BLOB viewer, CSV export |
-| **Library** | *Admin.* Defect library: select defects in the image grid and drop them on a target type (drag, click, or keys 1–9, 0, a–k). Every drop is copied straight into the library folder, so it still works after the period data is deleted. Ctrl/Shift + click, Delete removes, Ctrl+Z undoes. Target types from the Toolkit list or from a recipe (.xml). Export the defect list with features (.csv), import an ISRA Toolkit drop (drop.csv + .bin) |
+| **Library** | *Admin.* Defect library: select defects in the image grid and drop them on a target type (drag, click, or keys 1–9, 0, a–k). Every drop is copied straight into the library folder, so it still works after the period data is deleted. Ctrl/Shift + click, Delete removes, Ctrl+Z undoes. Target types from the Toolkit list or from a recipe (.xml). Export the defect list with features (.csv), import an ISRA Toolkit drop (drop.csv + .bin). **AI suggestion** of the type: see [below](#ai-suggestion) |
 | **Classification** | *Admin.* Decision Tree like ISRA Toolkit (same tree for the same data): Split / Prune / Go, limits, confusion matrix, .xlsx report. **Write to recipe…** writes the leaf rules into a type-classification recipe (.xml) as a new file; the original file is not changed. **Simulate recipe…**: see [below](#simulate-recipe) |
 | **Cut simulation** | *Admin (full level).* Cut the filtered defects of the period again with a virtual plate size (e.g. 2016 or SQC 1202 mm long, any width) and knife layout: lane count (or as many as fit in the net ribbon), knife block offset, first cross cut; or take them from the period's real knives. Per-lane table (plates, defects, defects per plate, % clean plates), plates by number of defects, heat map of where defects fall inside the plate, virtual knives drawn on the Rolling Defect Map. Export one CSV per defect (plate, X / Y inside the plate) and one per plate (defects per type). Only complete plates are counted |
 | **Settings** | Open a period / parent folder / pack file, image folders, image channel names, class symbols and colours, feature name lists, memory |
@@ -86,6 +86,29 @@ simulation software.
 format), and one subfolder per target type holding `<time>_<UUID>.bin` (6-channel image + features; built from the
 `.bmp` when the scanner saves `.bmp`) and `<time>_<UUID>.json` (defect record + feature values). ISRA Toolkit can open
 this folder (Open folder…, then Load drop… `drop.csv`).
+
+## AI suggestion
+
+The Library tab can suggest the target type of each defect from its 6 images with an image classifier trained on a
+defect library. The model runs on the CPU (no GPU, nothing to install), about 2–3 ms per defect.
+
+- **📂 Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
+  (classes, a confidence threshold per type, figures of the training). The folder is remembered.
+- **🤖 AI suggest**: runs the model on the selected defects, or on all shown ones when nothing is selected (only those
+  it has not looked at yet; Cancel stops it). Each tile gets a badge at the top right: purple **AI Void 97%** when the
+  probability reaches the threshold of that type, grey **AI ? Dirt 55%** when it is uncertain. A type whose threshold
+  could not reach the target precision in training is always uncertain.
+- **AI** filter above the mosaic: Suggested, Uncertain, Not run yet, No usable image, Suggests another type than the
+  library, Suggests *type*.
+- **✔ Accept suggestions** (open period only): puts the selected (or all shown) defects whose suggestion is above the
+  threshold into the suggested target type, one drop per type (each undone with Ctrl+Z). Defects already in the
+  library are never changed by it, and a model type that is not a target type of the library is not used (the panel
+  warns about it).
+- Every defect added while it has a suggestion keeps it in `library.json`: `ai_model` (model folder name), `ai_type`,
+  `ai_conf`. This shows later which model suggested what, and how often the user changed it.
+
+The models are made by separate training scripts (Python + PyTorch, outside this repository): they read the library
+folders, check the model on periods it has not seen, choose the thresholds and export the folder above.
 
 ## Pack files
 
