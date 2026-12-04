@@ -44,15 +44,25 @@ pub struct Entry {
     pub width: f64,
     pub area: f64,
     pub added: String,
+    /// AI suggestion when the defect was added (empty model = none): model folder name, suggested type, probability
+    pub ai_model: String,
+    pub ai_type: String,
+    pub ai_conf: f64,
 }
 
 impl Entry {
     fn to_json(&self) -> J {
-        json!({
+        let mut v = json!({
             "uuid": self.uuid, "file": self.file, "side": self.side, "target": self.target, "comment": self.comment,
             "scanner": self.scanner, "class": self.class, "defect_id": self.defect_id, "time": self.time, "period": self.period,
             "camera": self.camera, "length": fnum(self.length), "width": fnum(self.width), "area": fnum(self.area), "added": self.added,
-        })
+        });
+        if !self.ai_model.is_empty() {
+            v["ai_model"] = json!(self.ai_model);
+            v["ai_type"] = json!(self.ai_type);
+            v["ai_conf"] = fnum(self.ai_conf);
+        }
+        v
     }
     fn from_json(v: &J) -> Option<Entry> {
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -78,6 +88,9 @@ impl Entry {
             width: f("width"),
             area: f("area"),
             added: s("added"),
+            ai_model: s("ai_model"),
+            ai_type: s("ai_type"),
+            ai_conf: f("ai_conf"),
         })
     }
     /// The scanner put it in the same type the user chose.
@@ -692,6 +705,20 @@ mod tests {
             bin: Some(vec![1, 2, 3]),
             side: json!({"uuid": uuid}),
         }
+    }
+
+    #[test]
+    fn ai_fields_round_trip() {
+        let mut e = item("A", "Void").entry;
+        let v = e.to_json();
+        assert!(v.get("ai_model").is_none(), "no AI fields without a suggestion");
+        e.ai_model = "20261204_1328".into();
+        e.ai_type = "Dirt".into();
+        e.ai_conf = 0.875;
+        let back = Entry::from_json(&e.to_json()).unwrap();
+        assert_eq!((back.ai_model.as_str(), back.ai_type.as_str(), back.ai_conf), ("20261204_1328", "Dirt", 0.875));
+        let old = Entry::from_json(&item("B", "Void").entry.to_json()).unwrap();
+        assert!(old.ai_model.is_empty() && old.ai_conf.is_nan());
     }
 
     #[test]

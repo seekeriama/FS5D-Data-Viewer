@@ -31,7 +31,7 @@ Bản build thử của một nhánh: **Actions** → **Build FS5D_Viewer (Rust)
 | **Thống kê** | Panel bộ lọc giống bản đồ (Type, Class, camera, tấm kính, kích thước, giờ bắt đầu / kết thúc). KPI, lỗi theo thời gian nhóm theo Type (mỗi loại lỗi một cột riêng) hoặc Class, khoảng 10 phút … 8 giờ bắt đầu từ giờ chẵn, hoặc cả period. Chế độ **Số lượng** hoặc **Mật độ** (lỗi / N m², tự chọn N và số lẻ); diện tích = chiều dài băng × bề rộng net, hoặc × bề rộng các tấm đang chọn khi lọc theo tấm. Bảng số liệu theo từng khoảng (kèm chiều dài m và diện tích m²) copy được sang Excel, phân bố theo CW, bản đồ nhiệt vị trí lỗi trong tấm thật (tất cả tấm hoặc một tấm; ngang = Cross (ERS) theo % bề rộng tấm, dọc = Down theo % chiều dài tấm, nên tấm 2016 / 2018 / 1202 được gộp chung), ma trận Type × Class |
 | **Profile** | Các bảng `profile_*` (Optic Fineline, Zebra, Automotive, Degree Zebra), đồ thị theo CW, xu hướng Mean với dải Min…Max; chỉnh được scale trục Y (Auto, bỏ ngoại lai, nhập tay; Alt + con lăn để zoom, kéo để dời, nhấp đúp về Auto) |
 | **Bảng dữ liệu** | Mọi bảng của period, phân trang, lọc theo cột (chứa, =, !=, >, <, >=, <=), xem BLOB, xuất CSV |
-| **Library** | *Admin.* Thư viện lỗi: chọn lỗi trong lưới ảnh và thả vào target type (kéo, bấm, hoặc phím 1–9, 0, a–k). Mỗi lần thả được chép ngay vào thư mục thư viện nên vẫn dùng được khi dữ liệu period đã xoá. Ctrl/Shift + bấm, Delete xoá, Ctrl+Z hoàn tác. Target type theo danh sách Toolkit hoặc nạp recipe (.xml). Xuất danh sách lỗi kèm đặc trưng (.csv), nhập drop của ISRA Toolkit (drop.csv + .bin) |
+| **Library** | *Admin.* Thư viện lỗi: chọn lỗi trong lưới ảnh và thả vào target type (kéo, bấm, hoặc phím 1–9, 0, a–k). Mỗi lần thả được chép ngay vào thư mục thư viện nên vẫn dùng được khi dữ liệu period đã xoá. Ctrl/Shift + bấm, Delete xoá, Ctrl+Z hoàn tác. Target type theo danh sách Toolkit hoặc nạp recipe (.xml). Xuất danh sách lỗi kèm đặc trưng (.csv), nhập drop của ISRA Toolkit (drop.csv + .bin). **AI đề xuất** type: xem [bên dưới](#ai-đề-xuất-type) |
 | **Classification** | *Admin.* Decision Tree giống ISRA Toolkit (cùng dữ liệu cho cùng cây): Split / Prune / Go, giới hạn, ma trận nhầm lẫn, báo cáo .xlsx. **Write to recipe…** ghi rule của các lá vào recipe type-classification (.xml), xuất ra file mới, không sửa file gốc. **Simulate recipe…** xem [bên dưới](#simulate-recipe) |
 | **Cut simulation** | *Admin (cấp cao nhất).* Cắt lại các lỗi đã lọc của period theo kích thước tấm giả định (ví dụ dài 2016 hoặc SQC 1202 mm, rộng tuỳ ý) và sơ đồ dao: số tấm (hoặc tự lấy số tấm vừa băng net), độ lệch cụm dao, vị trí dao cắt ngang đầu tiên; hoặc lấy theo dao thật của period. Bảng theo làn (số tấm, số lỗi, lỗi/tấm, % tấm sạch), biểu đồ số tấm theo số lỗi, bản đồ nhiệt vị trí lỗi trong tấm, vẽ dao ảo lên Bản đồ lỗi. Xuất CSV theo từng lỗi (mã tấm, vị trí X / Y trong tấm) và theo từng tấm (số lỗi theo Type). Chỉ tính các tấm nguyên |
 | **Cài đặt** | Mở period / thư mục cha / file pack, thư mục ảnh, tên kênh ảnh, ký hiệu và màu class, danh sách tên đặc trưng, bộ nhớ |
@@ -82,6 +82,35 @@ recipe kể cả thay đổi chưa xuất) trên các lỗi của thư viện, *
 và mỗi target type một thư mục con chứa `<thời gian>_<UUID>.bin` (ảnh 6 kênh + đặc trưng; dựng từ `.bmp` nếu máy quét
 lưu `.bmp`) và `<thời gian>_<UUID>.json` (bản ghi lỗi + giá trị đặc trưng). ISRA Toolkit mở được thư mục này
 (Open folder…, rồi Load drop… `drop.csv`).
+
+## AI đề xuất type
+
+Tab Library đề xuất target type của từng lỗi từ 6 ảnh của nó, bằng một model phân loại ảnh huấn luyện từ thư viện
+lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng Anh. Có hai bản, kết quả như nhau:
+
+- `FS5D_Viewer-rust-windows.exe`: model chạy bằng CPU (không cần cài gì thêm), trên mọi nhân trừ một; khoảng 20 ms mỗi
+  lỗi trên CPU laptop 15 W (30.000 lỗi trong 10 phút).
+- `FS5D_Viewer-rust-windows-gpu.zip`: `FS5D_Viewer_GPU.exe` + `DirectML.dll`, để hai file chung một thư mục. Model chạy
+  bằng card đồ hoạ qua DirectML (mọi GPU DirectX 12: Intel, AMD, NVIDIA, kể cả card onboard), hoặc bằng CPU với ONNX
+  Runtime khi không có GPU. Khung Drop ghi nơi model chạy bên cạnh tên model.
+
+- **📂 Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
+  ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.
+- **🤖 AI suggest**: chạy model trên các lỗi đang chọn, hoặc tất cả lỗi đang hiện nếu không chọn lỗi nào (chỉ các lỗi
+  chưa chạy; Cancel để dừng). Mỗi ô ảnh có nhãn ở góc trên bên phải: màu tím **AI Void 97%** khi xác suất đạt ngưỡng
+  của type đó, màu xám **AI ? Dirt 55%** khi chưa chắc chắn. Type nào khi huấn luyện không đạt được precision mục tiêu
+  thì luôn là chưa chắc chắn.
+- Bộ lọc **AI** phía trên lưới ảnh: Suggested (đạt ngưỡng), Uncertain, Not run yet, No usable image, Suggests another
+  type than the library (khác target type trong thư viện), Suggests *type*.
+- **✔ Accept suggestions** (chỉ với period đang mở): thả các lỗi đang chọn (hoặc tất cả lỗi đang hiện) có đề xuất đạt
+  ngưỡng vào target type được đề xuất, mỗi type một lần thả (Ctrl+Z hoàn tác từng lần). Lỗi đã có trong thư viện không
+  bị thay đổi, và type của model không có trong danh sách target type của thư viện thì không được dùng (khung Drop có
+  cảnh báo).
+- Mỗi lỗi được thêm vào thư viện khi đã có đề xuất sẽ lưu đề xuất đó trong `library.json`: `ai_model` (tên thư mục
+  model), `ai_type`, `ai_conf`. Nhờ vậy về sau biết model nào đề xuất gì, và người dùng đã sửa bao nhiêu lần.
+
+Model được tạo bằng bộ script huấn luyện riêng (Python + PyTorch, nằm ngoài repository này): đọc các thư mục thư viện,
+kiểm tra model trên các period nó chưa thấy, chọn ngưỡng và xuất ra thư mục model nói trên.
 
 ## File pack
 
