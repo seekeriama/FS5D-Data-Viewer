@@ -109,8 +109,9 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
 - Mỗi lỗi được thêm vào thư viện khi đã có đề xuất sẽ lưu đề xuất đó trong `library.json`: `ai_model` (tên thư mục
   model), `ai_type`, `ai_conf`. Nhờ vậy về sau biết model nào đề xuất gì, và người dùng đã sửa bao nhiêu lần.
 
-Model được tạo bằng bộ script huấn luyện riêng (Python + PyTorch, nằm ngoài repository này): đọc các thư mục thư viện,
-kiểm tra model trên các period nó chưa thấy, chọn ngưỡng và xuất ra thư mục model nói trên.
+Model được tạo bằng bộ script huấn luyện trong repository riêng
+[FS5D-AI-Training](https://github.com/seekeriama/FS5D-AI-Training) (Python + PyTorch): đọc các thư mục thư viện, kiểm tra
+model trên các period nó chưa thấy, chọn ngưỡng và xuất ra thư mục model nói trên.
 
 ## File pack
 

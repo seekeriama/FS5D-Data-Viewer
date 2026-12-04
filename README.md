@@ -113,8 +113,9 @@ defect library. Two builds, same results:
 - Every defect added while it has a suggestion keeps it in `library.json`: `ai_model` (model folder name), `ai_type`,
   `ai_conf`. This shows later which model suggested what, and how often the user changed it.
 
-The models are made by separate training scripts (Python + PyTorch, outside this repository): they read the library
-folders, check the model on periods it has not seen, choose the thresholds and export the folder above.
+The models are made by the training scripts in the separate repository
+[FS5D-AI-Training](https://github.com/seekeriama/FS5D-AI-Training) (Python + PyTorch): they read the library folders,
+check the model on periods it has not seen, choose the thresholds and export the folder above.
 
 ## Pack files
 
