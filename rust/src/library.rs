@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 pub const FORMAT: &str = "FS5D_Library";
 
-/// Target types of the ISRA Toolkit's built-in recipe (Recipe_TypeClassification_VGI-_ZMO_Void_V1.xml).
+/// Target types of the ISRA Toolkit's built-in recipe (Recipe_TypeClassification).
 pub const DEFAULT_TYPES: [&str; 23] = [
     "Processing", "Overlapping Defect", "Rollermark", "Noise", "Tin Stain", "Dirt", "Void", "Artifact", "Bubble", "Tin Oxide",
     "Tin (Bottom)", "Optical Line", "Top_Tin", "Airflow", "Point Defect", "Unidentified", "Knot", "Stone", "Bubble (non distorting)",
