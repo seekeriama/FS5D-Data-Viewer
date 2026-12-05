@@ -93,6 +93,9 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
 - `FS5D_Viewer-rust-windows-gpu.zip`: `FS5D_Viewer_GPU.exe` + `DirectML.dll`, để hai file chung một thư mục. Model chạy
   bằng card đồ hoạ qua DirectML (mọi GPU DirectX 12: Intel, AMD, NVIDIA, kể cả card onboard), hoặc bằng CPU với ONNX
   Runtime khi không có GPU. Khung Drop ghi nơi model chạy bên cạnh tên model.
+  Khi nạp model, chương trình so kết quả của GPU với CPU trên vài ảnh thử. Một số card đồ hoạ tích hợp của Intel chỉ
+  tính đúng ảnh đầu tiên của mỗi lô: các card này chạy từng ảnh một (`GPU (DirectML, 1 at a time)`, kết quả giống CPU).
+  GPU vẫn sai thì không được dùng (`CPU (ONNX Runtime; the GPU gave wrong results)`).
 
 - **📂 Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.
