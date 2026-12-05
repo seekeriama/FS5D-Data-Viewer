@@ -97,6 +97,10 @@ defect library. Two builds, same results:
 - `FS5D_Viewer-rust-windows-gpu.zip`: `FS5D_Viewer_GPU.exe` + `DirectML.dll`, keep both in the same folder. The model
   runs on the graphics card through DirectML (any DirectX 12 GPU: Intel, AMD, NVIDIA, onboard included), or on the
   CPU with ONNX Runtime when there is none. The Drop panel shows where it runs next to the model name.
+  When a model is loaded, the GPU answers on a few test images are compared with the CPU ones. Some Intel integrated
+  GPUs are right only for the first image of each batch: these run one image at a time (`GPU (DirectML, 1 at a
+  time)`, same answers as the CPU). A GPU that is still wrong is not used (`CPU (ONNX Runtime; the GPU gave wrong
+  results)`).
 
 - **📂 Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.

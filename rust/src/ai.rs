@@ -6,7 +6,10 @@
 //!   model.json         classes, per-type thresholds, input description, cross-validation figures
 //! Two engines, chosen when building: tract (pure Rust, CPU only, nothing to install; feature `cpu`, the default) or
 //! ONNX Runtime with DirectML (feature `gpu`: any DirectX 12 GPU, else the CPU; onnxruntime.dll and DirectML.dll
-//! next to the exe). Both give the same probabilities (float rounding apart).
+//! next to the exe). Both give the same probabilities (float rounding apart). When the model is loaded, the GPU
+//! answers on a few synthetic defects are compared with the CPU ones: a GPU that is wrong for whole batches (seen on
+//! an Intel integrated GPU: only the first image of each batch was right) runs one image at a time, a GPU still wrong
+//! is not used.
 //! A suggestion is "accepted" when its probability reaches the threshold of the suggested type; otherwise it is
 //! Uncertain and the defect is left to the user.
 
@@ -133,7 +136,7 @@ impl Model {
     pub fn predict(&self, inputs: &[Input]) -> Result<Vec<Vec<f32>>, String> {
         let k = self.classes.len();
         let plane = self.channels * self.crop * self.crop;
-        let batch = engine::BATCH;
+        let batch = self.engine.batch();
         let mut out = Vec::with_capacity(inputs.len());
         for chunk in inputs.chunks(batch) {
             let mut img = vec![0f32; batch * plane];
@@ -226,6 +229,11 @@ mod engine {
             Ok((Engine(plan), "CPU".into()))
         }
 
+        /// Images per run.
+        pub fn batch(&self) -> usize {
+            BATCH
+        }
+
         /// Probabilities of one padded batch, row after row.
         pub fn run(&self, img: Vec<f32>, size: Vec<f32>, channels: usize, crop: usize) -> Result<Vec<f32>, String> {
             let run = || -> TractResult<Vec<f32>> {
@@ -253,8 +261,17 @@ mod engine {
     /// Images per model run (the last batch is padded); a fixed size lets DirectML plan the graph once.
     pub const BATCH: usize = 32;
 
-    /// A session runs one batch at a time.
-    pub struct Engine(Mutex<Session>);
+    /// A session runs one batch of `batch` images at a time.
+    pub struct Engine {
+        s: Mutex<Session>,
+        batch: usize,
+        #[cfg(test)]
+        gpu: bool,
+    }
+
+    /// Tests: make the GPU sessions wrong after the first image of a batch, as seen on an Intel integrated GPU.
+    #[cfg(test)]
+    pub static FAKE_BATCH_BUG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     fn env() -> Result<&'static ort::environment::Environment, String> {
         static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
@@ -262,9 +279,11 @@ mod engine {
     }
 
     impl Engine {
-        pub fn load(path: &Path, _channels: usize, _crop: usize) -> Result<(Engine, String), String> {
+        /// DirectML when it gives the same answers as the CPU, else ONNX Runtime on the CPU. Some GPUs (seen on an
+        /// Intel integrated GPU) are right only for the first image of a batch: those run one image at a time.
+        pub fn load(path: &Path, channels: usize, crop: usize) -> Result<(Engine, String), String> {
             let env = env()?;
-            let build = |gpu: bool| -> Result<Session, String> {
+            let build = |gpu: bool, batch: usize| -> Result<Engine, String> {
                 let mut b = Session::builder(env).map_err(|e| e.to_string())?;
                 if gpu {
                     // DirectML needs these two off
@@ -272,32 +291,128 @@ mod engine {
                     b = b.with_parallel_execution(false).map_err(|e| e.to_string())?;
                     b = b.with_execution_providers([ep::DirectML::default().build().error_on_failure()]).map_err(|e| e.to_string())?;
                 }
-                b = b.with_dimension_override("n", BATCH as i64).map_err(|e| e.to_string())?;
-                b.commit_from_file(path).map_err(|e| e.to_string())
+                b = b.with_dimension_override("n", batch as i64).map_err(|e| e.to_string())?;
+                let s = b.commit_from_file(path).map_err(|e| e.to_string())?;
+                if s.inputs().len() != 2 || s.outputs().is_empty() {
+                    return Err(super::io_error(s.inputs().len(), s.outputs().len()));
+                }
+                Ok(Engine {
+                    s: Mutex::new(s),
+                    batch,
+                    #[cfg(test)]
+                    gpu,
+                })
             };
-            let (s, device) = match build(true) {
-                Ok(s) => (s, "GPU (DirectML)".to_string()),
-                Err(_) => (build(false)?, "CPU (ONNX Runtime)".to_string()),
+            let cpu = build(false, BATCH)?;
+            let probe = super::probe_inputs(channels, crop);
+            let Ok(want) = super::run_inputs(&cpu, &probe, channels, crop) else {
+                // the model does not run with these inputs: keep the CPU, Model::load reports the error
+                return Ok((cpu, "CPU (ONNX Runtime)".into()));
             };
-            if s.inputs().len() != 2 || s.outputs().is_empty() {
-                return Err(super::io_error(s.inputs().len(), s.outputs().len()));
+            let Ok(gpu) = build(true, BATCH) else { return Ok((cpu, "CPU (ONNX Runtime)".into())) };
+            let ok = |e: &Engine| super::run_inputs(e, &probe, channels, crop).map(|g| super::same_probs(&want, &g)).unwrap_or(false);
+            if ok(&gpu) {
+                return Ok((gpu, "GPU (DirectML)".into()));
             }
-            Ok((Engine(Mutex::new(s)), device))
+            drop(gpu);
+            if let Ok(one) = build(true, 1) {
+                if ok(&one) {
+                    return Ok((one, "GPU (DirectML, 1 at a time)".into()));
+                }
+            }
+            Ok((cpu, "CPU (ONNX Runtime; the GPU gave wrong results)".into()))
+        }
+
+        /// Images per run.
+        pub fn batch(&self) -> usize {
+            self.batch
         }
 
         /// Probabilities of one padded batch, row after row.
         pub fn run(&self, img: Vec<f32>, size: Vec<f32>, channels: usize, crop: usize) -> Result<Vec<f32>, String> {
-            let a = Tensor::from_array(([BATCH, channels, crop, crop], img)).map_err(|e| e.to_string())?;
-            let b = Tensor::from_array(([BATCH, 2], size)).map_err(|e| e.to_string())?;
-            let mut s = self.0.lock().unwrap_or_else(|p| p.into_inner());
+            let n = self.batch;
+            let a = Tensor::from_array(([n, channels, crop, crop], img)).map_err(|e| e.to_string())?;
+            let b = Tensor::from_array(([n, 2], size)).map_err(|e| e.to_string())?;
+            let mut s = self.s.lock().unwrap_or_else(|p| p.into_inner());
             let r = s.run(ort::inputs![a, b]).map_err(|e| e.to_string())?;
             if r.len() == 0 {
                 return Ok(vec![]);
             }
             let (_, v) = r[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-            Ok(v.to_vec())
+            #[allow(unused_mut)]
+            let mut v = v.to_vec();
+            #[cfg(test)]
+            if self.gpu && n > 1 && FAKE_BATCH_BUG.load(std::sync::atomic::Ordering::Relaxed) {
+                let k = v.len() / n;
+                for x in &mut v[k..] {
+                    *x = 1.0 / k as f32;
+                }
+            }
+            Ok(v)
         }
     }
+}
+
+/// A few different synthetic defects (dark or bright blobs of several sizes on a noisy background, several image
+/// sizes): the GPU check compares the answers of the GPU with those of the CPU on them.
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+fn probe_inputs(channels: usize, crop: usize) -> Vec<Input> {
+    let mut seed = 0x2545_f491_u32;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed % 1000) as f32 / 1000.0
+    };
+    (0..6)
+        .map(|k| {
+            let c = crop as f32 / 2.0;
+            let r = 4.0 + 7.0 * k as f32;
+            let level = if k % 2 == 0 { 20.0 } else { 235.0 };
+            let mut image = vec![0f32; channels * crop * crop];
+            for ch in 0..channels {
+                for y in 0..crop {
+                    for x in 0..crop {
+                        let d = ((x as f32 - c).powi(2) + (y as f32 - c - k as f32).powi(2)).sqrt();
+                        let bg = 110.0 + 20.0 * ch as f32 % 60.0 + 12.0 * rnd();
+                        image[(ch * crop + y) * crop + x] = if d < r { level - 10.0 * ch as f32 } else { bg };
+                    }
+                }
+            }
+            let w = 30.0 + 40.0 * k as f32;
+            Input { image, size: [w.ln() - 4.5, (w * 1.3).ln() - 4.5] }
+        })
+        .collect()
+}
+
+/// Probabilities of `inputs` with one engine, batched as that engine runs (rows padded with zeros).
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+fn run_inputs(e: &engine::Engine, inputs: &[Input], channels: usize, crop: usize) -> Result<Vec<Vec<f32>>, String> {
+    let plane = channels * crop * crop;
+    let n = e.batch();
+    let mut out = vec![];
+    for chunk in inputs.chunks(n) {
+        let mut img = vec![0f32; n * plane];
+        let mut size = vec![0f32; n * 2];
+        for (i, x) in chunk.iter().enumerate() {
+            img[i * plane..(i + 1) * plane].copy_from_slice(&x.image);
+            size[i * 2..i * 2 + 2].copy_from_slice(&x.size);
+        }
+        let v = e.run(img, size, channels, crop)?;
+        if v.is_empty() || v.len() % n != 0 {
+            return Err("no output".into());
+        }
+        let k = v.len() / n;
+        out.extend((0..chunk.len()).map(|i| v[i * k..(i + 1) * k].to_vec()));
+    }
+    Ok(out)
+}
+
+/// The same answers, float rounding apart (DirectML and the CPU differ by about 1e-6).
+#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
+fn same_probs(a: &[Vec<f32>], b: &[Vec<f32>]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.is_finite() && q.is_finite() && (p - q).abs() < 1e-3))
 }
 
 fn io_error(i: usize, o: usize) -> String {
@@ -334,6 +449,55 @@ mod tests {
         }
         eprintln!("{} defects, max difference {:e}", got.len(), maxd);
         assert!(maxd < 1e-4, "max difference {maxd}");
+    }
+
+    /// The synthetic defects of the GPU check must get different answers, else a GPU that repeats one answer for the
+    /// whole batch would pass. FS5D_AI_MODEL=<model folder> cargo test probe_inputs_differ
+    #[test]
+    fn probe_inputs_differ() {
+        let Ok(dir) = std::env::var("FS5D_AI_MODEL") else { return };
+        let m = Model::load(Path::new(&dir)).unwrap();
+        let p = m.predict(&probe_inputs(m.channels, m.crop)).unwrap();
+        let spread = (0..m.classes.len()).map(|c| p.iter().map(|r| r[c]).fold(f32::MIN, f32::max) - p.iter().map(|r| r[c]).fold(f32::MAX, f32::min)).fold(0f32, f32::max);
+        eprintln!("probe answers: {:?}", p.iter().map(|r| m.pred(r).map(|x| (m.classes[x.class].clone(), (x.conf * 100.0).round()))).collect::<Vec<_>>());
+        assert!(spread > 0.05, "probe answers too alike (spread {spread})");
+    }
+
+    /// A GPU right only for the first image of a batch (simulated) must run one image at a time and still give the
+    /// onnxruntime answers. FS5D_AI_MODEL=... FS5D_AI_EXPECT=... cargo test --features gpu gpu_batch_bug
+    #[cfg(feature = "gpu")]
+    #[test]
+    fn gpu_batch_bug_runs_one_at_a_time() {
+        use std::sync::atomic::Ordering;
+        let (Ok(dir), Ok(csv)) = (std::env::var("FS5D_AI_MODEL"), std::env::var("FS5D_AI_EXPECT")) else { return };
+        engine::FAKE_BATCH_BUG.store(true, Ordering::Relaxed);
+        let m = Model::load(Path::new(&dir));
+        engine::FAKE_BATCH_BUG.store(false, Ordering::Relaxed);
+        let m = m.unwrap();
+        eprintln!("AI engine: {}", m.device);
+        assert!(m.device.contains("1 at a time") || m.device.starts_with("CPU"), "{}", m.device);
+        engine::FAKE_BATCH_BUG.store(true, Ordering::Relaxed);
+        let txt = std::fs::read_to_string(&csv).unwrap();
+        let mut inputs = vec![];
+        let mut want = vec![];
+        for l in txt.lines().filter(|l| !l.trim().is_empty()).take(80) {
+            let f: Vec<&str> = l.split(',').collect();
+            let b = crate::defectbin::parse_bin(&std::fs::read(f[0]).unwrap(), true).unwrap();
+            inputs.push(m.input(&b.channels).unwrap());
+            want.push(f[1..].iter().map(|x| x.trim().parse::<f32>().unwrap()).collect::<Vec<_>>());
+        }
+        let got = m.predict(&inputs);
+        engine::FAKE_BATCH_BUG.store(false, Ordering::Relaxed);
+        assert!(same_probs(&want, &got.unwrap()));
+    }
+
+    #[test]
+    fn same_probs_tolerance() {
+        let a = vec![vec![0.9, 0.1]];
+        assert!(same_probs(&a, &[vec![0.9004, 0.0996]]));
+        assert!(!same_probs(&a, &[vec![0.5, 0.5]]));
+        assert!(!same_probs(&a, &[vec![f32::NAN, 0.1]]));
+        assert!(!same_probs(&a, &[]));
     }
 
     fn img(w: usize, h: usize, f: impl Fn(usize, usize) -> u8) -> Gray {
