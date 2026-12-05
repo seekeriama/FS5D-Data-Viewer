@@ -1,6 +1,7 @@
 //! Mosaic view: images of every defect that passes the map filter, sorted by time.
 //! Thumbnails are made by 2 background threads, only for the tiles on screen (newest request first).
 
+use crate::aiui::{self, AiShow};
 use crate::app::{App, ImgSet};
 use crate::data::{Images, Period};
 use crate::defectbin::{self, Gray};
@@ -50,6 +51,10 @@ pub struct Mosaic {
     pub list: Vec<u32>,
     pub index: HashMap<u32, usize>,
     pub dirty: bool,
+    /// AI filter of this tab only
+    pub ai_show: AiShow,
+    /// (AI suggestions generation, AI filter) the list was built with
+    ai_key: Option<(u64, AiShow)>,
     pub cols: usize,
     thumbs: HashMap<usize, Thumb>,
     lru: VecDeque<usize>,
@@ -123,6 +128,8 @@ impl Mosaic {
             list: vec![],
             index: HashMap::new(),
             dirty: true,
+            ai_show: AiShow::All,
+            ai_key: None,
             cols: 1,
             thumbs: HashMap::new(),
             lru: VecDeque::new(),
@@ -268,16 +275,25 @@ fn build_list(app: &mut App) {
                 continue;
             }
         }
+        if app.mos.ai_show != AiShow::All && !app.ai.pass(&app.mos.ai_show, app.ai.rows.get(&iu), app.ai.rows_err.contains(&iu), None) {
+            continue;
+        }
         list.push(i);
     }
+    app.mos.ai_key = Some((app.ai.gen, app.mos.ai_show.clone()));
     app.mos.index = list.iter().enumerate().map(|(k, &i)| (i, k)).collect();
     app.mos.list = list;
     app.mos.dirty = false;
 }
 
 pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
-    if app.mos.dirty {
+    aiui::open_last(app);
+    aiui::sync_period(app);
+    if app.mos.dirty || app.mos.ai_key != Some((app.ai.gen, app.mos.ai_show.clone())) {
         build_list(app);
+    }
+    if app.ai.run.is_some() || app.ai.loading {
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
     egui::SidePanel::left("filters").resizable(true).default_width(250.0).min_width(200.0).max_width(340.0).show_inside(ui, |ui| map::filter_panel(app, ui));
     let w = map::panel_width(app, "mdetail_w", 420.0);
@@ -315,6 +331,85 @@ fn keys(app: &mut App, ctx: &egui::Context) {
     };
     let i = app.mos.list[nk] as usize;
     map::select_defect(app, i, true);
+}
+
+/// AI suggestion bar: model, run (selected tiles or the whole list), filter, progress. No admin login needed.
+fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
+    let busy = app.ai.loading || app.ai.run.is_some();
+    ui.horizontal_wrapped(|ui| {
+        ui.strong("AI");
+        if ui
+            .add_enabled(!busy, egui::Button::new("📂 Model…"))
+            .on_hover_text(app.tr("Chọn thư mục model đã huấn luyện (defect_model.onnx + model.json)", "Choose a model folder made by the training (defect_model.onnx + model.json)"))
+            .clicked()
+        {
+            aiui::pick(app);
+        }
+        if app.ai.loading {
+            ui.spinner();
+            ui.label(app.tr("Đang nạp model…", "Loading the model…"));
+        } else if let Some(m) = &app.ai.model {
+            ui.label(RichText::new(format!("{} · {}", m.name, m.device)).monospace().small()).on_hover_text(format!("{}\n{}", m.summary(), m.dir.display()));
+        } else {
+            ui.label(RichText::new(app.tr("Chưa nạp model AI", "No AI model loaded")).weak());
+        }
+        if app.ai.model.is_some() {
+            let sel: Vec<usize> = {
+                let mut v: Vec<usize> = app.msel.iter().copied().filter(|r| app.mos.index.contains_key(&(*r as u32))).collect();
+                v.sort_by_key(|r| app.mos.index.get(&(*r as u32)).copied().unwrap_or(0));
+                v
+            };
+            let n = if app.msel.is_empty() { app.mos.list.len() } else { sel.len() };
+            let what = if app.msel.is_empty() { format!("{} {}", n, app.tr("trong lưới", "in the grid")) } else { format!("{} {}", n, app.tr("đang chọn", "selected")) };
+            let tip = format!("{} {}{}", app.tr("Chạy model AI trên", "Run the AI model on the"), what, app.tr(" lỗi (chỉ những lỗi AI chưa xem)", " defects (only those it has not looked at yet)"));
+            if ui.add_enabled(!busy && n > 0, egui::Button::new(app.tr("🤖 AI gợi ý", "🤖 AI suggest"))).on_hover_text(tip).clicked() {
+                let keys: Vec<usize> = if app.msel.is_empty() { app.mos.list.iter().map(|&r| r as usize).collect() } else { sel };
+                aiui::run_rows(app, keys);
+            }
+            if let Some((_, _, c)) = &app.ai.run {
+                if ui.button(app.tr("Hủy", "Cancel")).clicked() {
+                    c.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            ui.label(app.tr("Lọc AI:", "AI filter:"));
+            let vi = app.vi;
+            let txt = |s: &AiShow| match s {
+                AiShow::All => crate::app::tr(vi, "Tất cả", "All").to_string(),
+                AiShow::Suggested => crate::app::tr(vi, "Chắc chắn (trên ngưỡng)", "Suggested (above threshold)").to_string(),
+                AiShow::Uncertain => crate::app::tr(vi, "Chưa chắc", "Uncertain").to_string(),
+                AiShow::NotRun => crate::app::tr(vi, "Chưa chạy", "Not run yet").to_string(),
+                AiShow::Failed => crate::app::tr(vi, "Không có ảnh dùng được", "No usable image").to_string(),
+                AiShow::Type(t) => format!("{} {}", crate::app::tr(vi, "Gợi ý", "Suggests"), t),
+                AiShow::Disagree => String::new(),
+            };
+            let classes = app.ai.model.as_ref().map(|m| m.classes.clone()).unwrap_or_default();
+            let mut a = app.mos.ai_show.clone();
+            egui::ComboBox::from_id_salt("maishow").selected_text(txt(&a)).width(190.0).show_ui(ui, |ui| {
+                for o in [AiShow::All, AiShow::Suggested, AiShow::Uncertain, AiShow::NotRun, AiShow::Failed] {
+                    let t = txt(&o);
+                    ui.selectable_value(&mut a, o, t);
+                }
+                ui.separator();
+                for c in &classes {
+                    let o = AiShow::Type(c.clone());
+                    let t = txt(&o);
+                    ui.selectable_value(&mut a, o, t);
+                }
+            });
+            if a != app.mos.ai_show {
+                app.mos.ai_show = a;
+            }
+        }
+    });
+    if !app.ai.err.is_empty() {
+        ui.colored_label(Color32::from_rgb(0xe0, 0x8a, 0x1e), RichText::new(&app.ai.err).small());
+    }
+    if let Some((p, n, _)) = &app.ai.run {
+        let k = p.load(std::sync::atomic::Ordering::Relaxed);
+        ui.add(egui::ProgressBar::new(k as f32 / (*n).max(1) as f32).text(format!("AI: {} / {}", k, n)));
+    } else if !app.ai.status.is_empty() {
+        ui.label(RichText::new(&app.ai.status).small().weak());
+    }
 }
 
 fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -356,6 +451,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             build_list(app);
         }
     });
+    ai_bar(app, ui);
     let roots = app.image_roots();
     if roots.is_empty() {
         ui.horizontal_wrapped(|ui| {
@@ -404,6 +500,9 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     p.rect_filled(rect, 4.0, ui.visuals().faint_bg_color);
                     let img_r = egui::Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::new(tile_w - 8.0, h_img - 4.0));
                     app.mos.draw_thumb(&p, img_r, i, app.tr("Không có ảnh", "No image"));
+                    if let Some(a) = app.ai.rows.get(&i).copied().filter(|_| app.ai.model.is_some()) {
+                        aiui::draw_badge(&p, img_r, &a, &app.ai.type_of(&a));
+                    }
                     // caption
                     let cap_y = rect.bottom() - 11.0;
                     let mut mesh = egui::epaint::Mesh::default();

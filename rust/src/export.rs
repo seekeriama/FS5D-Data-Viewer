@@ -162,7 +162,8 @@ pub const PLATE_COLS: [&str; 5] = ["Plate", "Down_mm", "Cross_Seq_mm", "Cross_Sc
 
 /// `plate`: Some(plate cells, "" if none) when the Plate ID option is on; added after everything else so the
 /// DataViewer layout stays the same.
-pub fn single_csv(d: &Row, fb: Option<&FeatureBlock>, nl: &Option<NameList>, plate: Option<&[String]>) -> Vec<u8> {
+/// `ai`: AI cells (`aiui::AI_COLS`) of the defect; the lines are added only when the defect has a suggestion.
+pub fn single_csv(d: &Row, fb: Option<&FeatureBlock>, nl: &Option<NameList>, plate: Option<&[String]>, ai: Option<&[String; 4]>) -> Vec<u8> {
     let mut lines: Vec<String> = head_fields(d, fb).into_iter().map(|(k, v)| format!("{},{}", k, v)).collect();
     if let Some(b) = fb {
         for ((name, dec), v) in feature_labels(b, nl).into_iter().zip(&b.values) {
@@ -174,12 +175,18 @@ pub fn single_csv(d: &Row, fb: Option<&FeatureBlock>, nl: &Option<NameList>, pla
             lines.push(format!("{},{}", h, esc(v)));
         }
     }
+    if let Some(a) = ai.filter(|a| !a[0].is_empty()) {
+        for (h, v) in crate::aiui::AI_COLS.iter().zip(a) {
+            lines.push(format!("{},{}", h, esc(v)));
+        }
+    }
     lines.push(",".into());
     to_cp1252(&(lines.join("\r\n") + "\r\n"))
 }
 
-/// `plates`: plate cells per item ("" if none) when the Plate ID option is on; become the last columns.
-pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, plates: Option<&[Vec<String>]>) -> Vec<u8> {
+/// `plates`: plate cells per item ("" if none) when the Plate ID option is on; `ai`: AI cells per item (missing = empty),
+/// always the last columns.
+pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, plates: Option<&[Vec<String>]>, ai: &[[String; 4]]) -> Vec<u8> {
     let head: Vec<&str> = head_fields(&vec![], None).into_iter().map(|(k, _)| k).collect();
     let mut cols: Vec<(String, usize, Vec<(String, Option<usize>)>)> = vec![];
     for (_, fb) in items {
@@ -196,6 +203,7 @@ pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, p
     if plates.is_some() {
         hdr.extend(PLATE_COLS.iter().map(|s| s.to_string()));
     }
+    hdr.extend(crate::aiui::AI_COLS.iter().map(|s| s.to_string()));
     let mut out = vec![hdr.join(",")];
     for (k, (d, fb)) in items.iter().enumerate() {
         let mut row: Vec<String> = head_fields(d, fb.as_ref()).into_iter().map(|(_, v)| esc(&v)).collect();
@@ -210,6 +218,10 @@ pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, p
                 Some(c) => row.extend(c.iter().map(|v| esc(v))),
                 None => row.extend(std::iter::repeat_n(String::new(), PLATE_COLS.len())),
             }
+        }
+        match ai.get(k) {
+            Some(c) => row.extend(c.iter().map(|v| esc(v))),
+            None => row.extend(std::iter::repeat_n(String::new(), crate::aiui::AI_COLS.len())),
         }
         out.push(row.join(","));
     }
@@ -263,6 +275,7 @@ pub fn export_csv(app: &mut App, ctx: &egui::Context, rows: Vec<usize>) {
     let Some(path) = save_dialog(app, &name, ("CSV", &["csv"])) else { return };
     let nl = features::active(app);
     let plates = plate_labels(app, &rows);
+    let ai: Vec<[String; 4]> = rows.iter().map(|&r| app.ai.csv_cells(r)).collect();
     app.toast(ctx, app.tr("Đang tạo file…", "Creating the file…").to_string());
     app.spawn(
         move || -> Result<PathBuf, String> {
@@ -273,9 +286,9 @@ pub fn export_csv(app: &mut App, ctx: &egui::Context, rows: Vec<usize>) {
                 items.push((d, fb));
             }
             let body = if items.len() == 1 {
-                single_csv(&items[0].0, items[0].1.as_ref(), &nl, plates.as_ref().map(|v| v[0].as_slice()))
+                single_csv(&items[0].0, items[0].1.as_ref(), &nl, plates.as_ref().map(|v| v[0].as_slice()), ai.first())
             } else {
-                table_csv(&items, &nl, plates.as_deref())
+                table_csv(&items, &nl, plates.as_deref(), &ai)
             };
             std::fs::write(&path, body).map_err(|e| e.to_string())?;
             Ok(path)
@@ -317,14 +330,14 @@ pub fn export_filtered_list(app: &mut App, ctx: &egui::Context) {
     let rows: Vec<usize> = o.iter().map(|&i| i as usize).filter(|&i| app.f.mask[i]).collect();
     let plates = plate_labels(app, &rows);
     let mut s = String::from(if plates.is_some() {
-        "\u{feff}DefectId;Plate;Down_mm;Cross_Seq_mm;Cross_Scanner_mm;Cross_ERS_mm;Time;Type;Class;CW_mm;DW_m;W_mm;L_mm;Area_mm2;Camera\r\n"
+        "\u{feff}DefectId;Plate;Down_mm;Cross_Seq_mm;Cross_Scanner_mm;Cross_ERS_mm;Time;Type;Class;CW_mm;DW_m;W_mm;L_mm;Area_mm2;Camera;AI model;AI type;AI confidence (%);AI accepted\r\n"
     } else {
-        "\u{feff}DefectId;Time;Type;Class;CW_mm;DW_m;W_mm;L_mm;Area_mm2;Camera\r\n"
+        "\u{feff}DefectId;Time;Type;Class;CW_mm;DW_m;W_mm;L_mm;Area_mm2;Camera;AI model;AI type;AI confidence (%);AI accepted\r\n"
     });
     for (k, &i) in rows.iter().enumerate() {
         let t = d.t0 + d.t[i] as f64;
         s += &format!(
-            "{}{};{} {};{};{};{:.2};{:.3};{:.3};{:.3};{:.3};{}\r\n",
+            "{}{};{} {};{};{};{:.2};{:.3};{:.3};{:.3};{:.3};{};{}\r\n",
             d.id[i],
             plates.as_ref().map(|v| format!(";{}", v[k].join(";"))).unwrap_or_default(),
             clock(t, true),
@@ -336,7 +349,8 @@ pub fn export_filtered_list(app: &mut App, ctx: &egui::Context) {
             d.w[i],
             d.l[i],
             d.area[i],
-            if d.cam[i] == 255 { -1 } else { d.cam[i] as i32 }
+            if d.cam[i] == 255 { -1 } else { d.cam[i] as i32 },
+            app.ai.csv_cells(i).join(";")
         );
     }
     let r = std::fs::write(&path, s.as_bytes()).map(|_| path).map_err(|e| e.to_string());

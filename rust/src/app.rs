@@ -183,6 +183,8 @@ pub struct App {
     pub msg: Option<(String, f64)>,
     pub mos: crate::mosaic::Mosaic,
     pub lib: crate::libtab::LibUi,
+    /// AI model and suggestions shared by the Library and Mosaic tabs
+    pub ai: crate::aiui::AiUi,
     pub dw: Option<crate::defwin::DefWin>,
     pub cls: crate::classify::ClsUi,
     /// logged in as admin at any level (this run only): the admin Settings
@@ -233,6 +235,7 @@ impl App {
             images: Arc::new(Images::new()),
             mos: crate::mosaic::Mosaic::new(repaint.clone()),
             lib: crate::libtab::LibUi::new(repaint.clone()),
+            ai: crate::aiui::AiUi::new(),
             dw: None,
             cls: Default::default(),
             admin: false,
