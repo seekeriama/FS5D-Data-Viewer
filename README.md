@@ -101,6 +101,8 @@ defect library. Two builds, same results:
   GPUs are right only for the first image of each batch: these run one image at a time (`GPU (DirectML, 1 at a
   time)`, same answers as the CPU). A GPU that is still wrong is not used (`CPU (ONNX Runtime; the GPU gave wrong
   results)`).
+  Speed on a laptop with a Core Ultra 5 135U and its Intel integrated GPU (1 at a time): 10,000 defects in under
+  1 minute, about 6 ms per defect, three times faster than the CPU build on the same laptop.
 
 - **📂 Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.

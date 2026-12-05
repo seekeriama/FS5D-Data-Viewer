@@ -96,6 +96,8 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
   Khi nạp model, chương trình so kết quả của GPU với CPU trên vài ảnh thử. Một số card đồ hoạ tích hợp của Intel chỉ
   tính đúng ảnh đầu tiên của mỗi lô: các card này chạy từng ảnh một (`GPU (DirectML, 1 at a time)`, kết quả giống CPU).
   GPU vẫn sai thì không được dùng (`CPU (ONNX Runtime; the GPU gave wrong results)`).
+  Tốc độ trên laptop Core Ultra 5 135U dùng card đồ hoạ tích hợp Intel (từng ảnh một): 10.000 lỗi trong chưa tới
+  1 phút, khoảng 6 ms mỗi lỗi, nhanh gấp ba lần bản CPU trên cùng laptop.
 
 - **📂 Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.

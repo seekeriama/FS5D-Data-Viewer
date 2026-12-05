@@ -2,7 +2,7 @@
 //! into target types. Every drop is written to the library folder at once (see library.rs).
 //! Left: the period filters (or library filters), centre: mosaic, right: the Drop panel.
 
-use crate::ai;
+use crate::aiui::{self, AiShow};
 use crate::app::{App, Tab};
 use crate::library::{self, Entry, Library, NewItem};
 use crate::map;
@@ -10,7 +10,7 @@ use crate::mosaic::Mosaic;
 use crate::util::{clock, fmt_int};
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -19,8 +19,6 @@ pub const OK_C: Color32 = Color32::from_rgb(0x2e, 0xa0, 0x43);
 pub const CHG_C: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x1e);
 const SEL_C: Color32 = Color32::from_rgb(57, 135, 229);
 const MULTI_C: Color32 = Color32::from_rgb(0xf0, 0xdc, 0x00);
-const AI_C: Color32 = Color32::from_rgb(0x7b, 0x4f, 0xc4);
-const AI_UNSURE_C: Color32 = Color32::from_rgb(0x80, 0x80, 0x80);
 const MAX_DROP: usize = 5000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,86 +44,6 @@ pub enum Dlg {
     Remove { idx: Vec<usize> },
 }
 
-/// AI filter of the mosaic.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum AiShow {
-    All,
-    /// probability above the threshold of the suggested type
-    Suggested,
-    Uncertain,
-    NotRun,
-    /// the image could not be read or has no 6 channels
-    Failed,
-    /// suggested (above threshold) as this type
-    Type(String),
-    /// suggested (above threshold) as another type than the library target
-    Disagree,
-}
-
-/// AI model and its suggestions (they belong to the loaded model; a new model clears them).
-pub struct AiUi {
-    pub model: Option<Arc<ai::Model>>,
-    pub loading: bool,
-    pub err: String,
-    tried: bool,
-    /// bumps when the suggestions change (the mosaic list is rebuilt)
-    pub gen: u64,
-    /// period row -> suggestion, for the period `rows_for`
-    pub rows: HashMap<usize, ai::Pred>,
-    pub rows_err: HashSet<usize>,
-    rows_for: Option<PathBuf>,
-    /// library defect UUID -> suggestion
-    pub lib: HashMap<String, ai::Pred>,
-    pub lib_err: HashSet<String>,
-    /// running: (done, total, cancel)
-    pub run: Option<(Arc<AtomicUsize>, usize, Arc<AtomicBool>)>,
-    pub show: AiShow,
-}
-
-impl AiUi {
-    fn new() -> AiUi {
-        AiUi {
-            model: None,
-            loading: false,
-            err: String::new(),
-            tried: false,
-            gen: 0,
-            rows: HashMap::new(),
-            rows_err: HashSet::new(),
-            rows_for: None,
-            lib: HashMap::new(),
-            lib_err: HashSet::new(),
-            run: None,
-            show: AiShow::All,
-        }
-    }
-    fn clear(&mut self) {
-        self.rows.clear();
-        self.rows_err.clear();
-        self.lib.clear();
-        self.lib_err.clear();
-        self.gen += 1;
-    }
-    /// Type name of a suggestion.
-    pub fn type_of(&self, p: &ai::Pred) -> String {
-        self.model.as_ref().and_then(|m| m.classes.get(p.class).cloned()).unwrap_or_default()
-    }
-    /// Does a defect pass the AI filter? (pred, failed, library target)
-    fn pass(&self, p: Option<&ai::Pred>, failed: bool, target: Option<&str>) -> bool {
-        match &self.show {
-            AiShow::All => true,
-            AiShow::Suggested => p.map(|p| p.accepted).unwrap_or(false),
-            AiShow::Uncertain => p.map(|p| !p.accepted).unwrap_or(false),
-            AiShow::NotRun => p.is_none() && !failed,
-            AiShow::Failed => failed,
-            AiShow::Type(t) => p.map(|p| p.accepted && self.type_of(p) == *t).unwrap_or(false),
-            AiShow::Disagree => match (p, target) {
-                (Some(p), Some(t)) => p.accepted && !self.type_of(p).trim().eq_ignore_ascii_case(t.trim()),
-                _ => false,
-            },
-        }
-    }
-}
 
 /// Dragged tiles: (source, keys).
 #[derive(Clone)]
@@ -158,7 +76,7 @@ pub struct LibUi {
     pub scroll_to: Option<usize>,
     open_gen: u64,
     tried_last: bool,
-    pub ai: AiUi,
+    pub ai_show: AiShow,
     /// drops waiting for the one in progress (Accept suggestions: one drop per type)
     pub queue: VecDeque<QueuedDrop>,
     /// `row_uuid` is complete for the open period and library (worked out in the background)
@@ -201,7 +119,7 @@ impl LibUi {
             scroll_to: None,
             open_gen: 0,
             tried_last: false,
-            ai: AiUi::new(),
+            ai_show: AiShow::All,
             queue: VecDeque::new(),
             row_map_ready: false,
         }
@@ -303,9 +221,9 @@ pub fn set_library(app: &mut App, lib: Library) {
     app.lib.lib = Some(lib);
     app.lib.open_gen += 1;
     app.lib.queue.clear();
-    app.lib.ai.lib.clear();
-    app.lib.ai.lib_err.clear();
-    app.lib.ai.gen += 1;
+    app.ai.lib.clear();
+    app.ai.lib_err.clear();
+    app.ai.gen += 1;
     app.lib.row_map_ready = false;
     app.lib.row_map_for = None;
     app.lib.row_uuid.clear();
@@ -386,7 +304,7 @@ fn assign_ex(app: &mut App, src: Source, keys: Vec<usize>, target: String, add_o
     if keys.is_empty() || target.is_empty() {
         return;
     }
-    ai_sync_period(app);
+    aiui::sync_period(app);
     if app.lib.lib.is_none() {
         app.lib.pending = Some((src, keys, target));
         let parent = default_parent(app);
@@ -430,10 +348,10 @@ fn assign_ex(app: &mut App, src: Source, keys: Vec<usize>, target: String, add_o
                 return;
             }
             // the AI suggestion of each new defect is kept with it (model, type, probability)
-            let ai_info: HashMap<usize, (String, String, f64)> = match &app.lib.ai.model {
+            let ai_info: HashMap<usize, (String, String, f64)> = match &app.ai.model {
                 Some(m) => new_rows
                     .iter()
-                    .filter_map(|r| app.lib.ai.rows.get(r).map(|p| (*r, (m.name.clone(), app.lib.ai.type_of(p), p.conf as f64))))
+                    .filter_map(|r| app.ai.rows.get(r).map(|p| (*r, (m.name.clone(), app.ai.type_of(p), p.conf as f64))))
                     .collect(),
                 None => HashMap::new(),
             };
@@ -610,8 +528,8 @@ fn build_list(app: &mut App) {
         app.lib.show.clone(),
         app.lib.scanner_f.clone(),
         app.lib.row_uuid.len() + app.lib.scan_off.len() * 7919 + app.lib.period_off.len() * 104729,
-        app.lib.ai.gen,
-        app.lib.ai.show.clone(),
+        app.ai.gen,
+        app.lib.ai_show.clone(),
     );
     if app.lib.list_key.as_ref() == Some(&key) {
         return;
@@ -645,8 +563,8 @@ fn build_list(app: &mut App) {
                     if !pass(e) {
                         continue;
                     }
-                    let ai = &app.lib.ai;
-                    if !ai.pass(ai.rows.get(&iu), ai.rows_err.contains(&iu), e.map(|e| e.target.as_str())) {
+                    let ai = &app.ai;
+                    if !ai.pass(&app.lib.ai_show, ai.rows.get(&iu), ai.rows_err.contains(&iu), e.map(|e| e.target.as_str())) {
                         continue;
                     }
                     list.push(iu);
@@ -662,7 +580,7 @@ fn build_list(app: &mut App) {
                             && !app.lib.scan_off.contains(&e.scanner)
                             && !app.lib.period_off.contains(&e.period)
                             && pass(Some(e))
-                            && app.lib.ai.pass(app.lib.ai.lib.get(&e.uuid), app.lib.ai.lib_err.contains(&e.uuid), Some(&e.target))
+                            && app.ai.pass(&app.lib.ai_show, app.ai.lib.get(&e.uuid), app.ai.lib_err.contains(&e.uuid), Some(&e.target))
                     })
                     .collect();
                 v.sort_by(|&a, &b| lib.entries[a].time.cmp(&lib.entries[b].time).then(a.cmp(&b)));
@@ -679,9 +597,9 @@ fn build_list(app: &mut App) {
 
 pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     open_last(app);
-    ai_open_last(app);
+    aiui::open_last(app);
     refresh_row_map(app);
-    ai_sync_period(app);
+    aiui::sync_period(app);
     // queued Accept drops: only while the same period and library are open
     if app.lib.busy.is_none() && app.lib.row_map_ready {
         if let Some(q) = app.lib.queue.pop_front() {
@@ -718,7 +636,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(4.0)).show_inside(ui, |ui| grid(app, ctx, ui));
     keys(app, ctx);
     drag_label(app, ctx);
-    if app.lib.busy.is_some() || app.lib.ai.run.is_some() || !app.lib.queue.is_empty() || app.lib.ai.loading {
+    if app.lib.busy.is_some() || app.ai.run.is_some() || !app.lib.queue.is_empty() || app.ai.loading {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
 }
@@ -845,7 +763,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             app.lib.scanner_f = sf;
             app.lib.invalidate();
         }
-        if let Some(m) = app.lib.ai.model.clone() {
+        if let Some(m) = app.ai.model.clone() {
             ui.label("AI:");
             let ai_txt = |s: &AiShow| match s {
                 AiShow::All => "All".to_string(),
@@ -856,7 +774,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 AiShow::Type(t) => format!("Suggests {}", t),
                 AiShow::Disagree => "Suggests another type than the library".to_string(),
             };
-            let mut a = app.lib.ai.show.clone();
+            let mut a = app.lib.ai_show.clone();
             egui::ComboBox::from_id_salt("laishow").selected_text(ai_txt(&a)).width(180.0).show_ui(ui, |ui| {
                 for o in [AiShow::All, AiShow::Suggested, AiShow::Uncertain, AiShow::NotRun, AiShow::Failed, AiShow::Disagree] {
                     let t = ai_txt(&o);
@@ -869,8 +787,8 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     ui.selectable_value(&mut a, o, t);
                 }
             });
-            if a != app.lib.ai.show {
-                app.lib.ai.show = a;
+            if a != app.lib.ai_show {
+                app.lib.ai_show = a;
                 app.lib.invalidate();
             }
         }
@@ -979,7 +897,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                                 status_of(app.lib.row_target(key)),
                                 format!("{}  {}", d.id[key], d.types[d.ty[key] as usize]),
                                 clock(d.t0 + d.t[key] as f64, true),
-                                app.lib.ai.rows.get(&key).copied(),
+                                app.ai.rows.get(&key).copied(),
                             )
                         }
                         Source::Library => {
@@ -991,17 +909,13 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                                 status_of(Some(e)),
                                 if e.defect_id > 0 { format!("{}  {}", e.defect_id, e.scanner) } else { e.scanner.clone() },
                                 e.time.get(11..19).unwrap_or(&e.time).to_string(),
-                                app.lib.ai.lib.get(&e.uuid).copied(),
+                                app.ai.lib.get(&e.uuid).copied(),
                             )
                         }
                     };
                     // AI suggestion, top right: purple above the threshold, grey (with "?") when uncertain
                     if let Some(a) = aip {
-                        let t = format!("{}{} {:.0}%", if a.accepted { "AI " } else { "AI ? " }, app.lib.ai.type_of(&a), a.conf * 100.0);
-                        let g = p.layout_no_wrap(t, egui::FontId::proportional(11.0), Color32::WHITE);
-                        let tr = egui::Rect::from_min_size(egui::pos2(img_r.right() - g.size().x - 8.0, img_r.top()), g.size() + Vec2::new(8.0, 4.0));
-                        p.rect_filled(tr, 2.0, if a.accepted { AI_C } else { AI_UNSURE_C }.gamma_multiply(0.9));
-                        p.galley(tr.min + Vec2::new(4.0, 2.0), g, Color32::WHITE);
+                        aiui::draw_badge(&p, img_r, &a, &app.ai.type_of(&a));
                     }
                     if let Some((t, col)) = tag {
                         let f = egui::FontId::proportional(11.0);
@@ -1429,237 +1343,48 @@ fn type_table(app: &mut App, ui: &mut egui::Ui) {
 
 // ---------------------------------------------------------------- AI suggestion
 
-/// Suggestions of period rows belong to the period they were made for: forget them (and the queued Accept drops)
-/// when another period is open. Called by the tab and before every drop (drops also come from the defect window).
-fn ai_sync_period(app: &mut App) {
-    let pf = app.period.as_ref().map(|p| p.folder.clone());
-    if app.lib.ai.rows_for != pf {
-        app.lib.ai.rows_for = pf;
-        app.lib.ai.rows.clear();
-        app.lib.ai.rows_err.clear();
-        app.lib.ai.gen += 1;
-        app.lib.queue.clear();
-    }
-}
-
-/// Load the model used last (once).
-fn ai_open_last(app: &mut App) {
-    if app.lib.ai.tried {
-        return;
-    }
-    app.lib.ai.tried = true;
-    if let Some(d) = app.st.str("ai_model") {
-        ai_load(app, PathBuf::from(d));
-    }
-}
-
-fn ai_pick(app: &mut App) {
-    let mut dlg = rfd::FileDialog::new().set_title("Choose the AI model folder (it holds defect_model.onnx and model.json)");
-    if let Some(s) = app.lib.ai.model.as_ref().and_then(|m| m.dir.parent().map(|p| p.to_path_buf())).or_else(|| app.st.str("ai_model").map(PathBuf::from)) {
-        dlg = dlg.set_directory(s);
-    }
-    if let Some(d) = dlg.pick_folder() {
-        ai_load(app, d);
-    }
-}
-
-/// Load a model folder in the background; on success it replaces the current model (and its suggestions).
-fn ai_load(app: &mut App, dir: PathBuf) {
-    if app.lib.ai.run.is_some() {
-        app.lib.status = "Wait until the AI run is finished (or cancel it).".into();
-        return;
-    }
-    app.lib.ai.loading = true;
-    app.lib.ai.err.clear();
-    app.spawn(
-        move || ai::Model::load(&dir).map(Arc::new),
-        |app, _, r| {
-            app.lib.ai.loading = false;
-            match r {
-                Ok(m) => {
-                    app.st.set("ai_model", json!(m.dir.display().to_string()));
-                    app.lib.status = format!("AI model {} loaded, runs on {}.", m.name, m.device);
-                    app.lib.ai.model = Some(m);
-                    app.lib.ai.clear();
-                    app.lib.ai.show = AiShow::All;
-                    app.lib.invalidate();
-                }
-                Err(e) => app.lib.ai.err = e,
-            }
-        },
-    );
-}
-
 /// Run the model on the selected defects (or all shown) that have no suggestion yet.
 fn ai_run(app: &mut App) {
-    let Some(m) = app.lib.ai.model.clone() else { return };
-    if app.lib.ai.run.is_some() {
+    let Some(m) = app.ai.model.clone() else { return };
+    if app.ai.run.is_some() {
         return;
     }
     let keys: Vec<usize> = if app.lib.sel.is_empty() { app.lib.list.clone() } else { app.lib.sel.iter().copied().collect() };
-    let prog = Arc::new(AtomicUsize::new(0));
-    let cancel = Arc::new(AtomicBool::new(false));
-    let rp = app.repaint.clone();
     match app.lib.source {
-        Source::Period => {
-            let Some(p) = app.period.clone() else { return };
-            let rows: Vec<usize> = keys.into_iter().filter(|r| !app.lib.ai.rows.contains_key(r) && !app.lib.ai.rows_err.contains(r)).collect();
-            if rows.is_empty() {
-                app.lib.status = "The AI has already looked at these defects.".into();
-                return;
-            }
-            app.lib.ai.run = Some((prog.clone(), rows.len(), cancel.clone()));
-            let images = app.images.clone();
-            let roots = app.image_roots();
-            app.spawn(
-                move || {
-                    for r in &roots {
-                        images.ensure(r, rp.clone());
-                    }
-                    let t0 = std::time::Instant::now();
-                    while images.building(&roots) && t0.elapsed().as_secs() < 120 && !cancel.load(Ordering::Relaxed) {
-                        std::thread::sleep(std::time::Duration::from_millis(100));
-                    }
-                    let out = ai_batches(&m, &rows, &prog, &cancel, &rp, |r| crate::data::load_defect_images(&p, &images, &roots, *r, &rp).channels);
-                    (m, Some(p.folder.clone()), out)
-                },
-                |app, _, (m, folder, out)| ai_done(app, m, folder, out.into_iter().map(|(r, x)| (Ok(r), x)).collect()),
-            );
-        }
+        Source::Period => aiui::run_rows(app, keys),
         Source::Library => {
+            let prog = Arc::new(AtomicUsize::new(0));
+            let cancel = Arc::new(AtomicBool::new(false));
+            let rp = app.repaint.clone();
             let Some(lib) = app.lib.lib.as_ref() else { return };
             let items: Vec<(String, Option<PathBuf>)> = keys
                 .iter()
                 .filter_map(|&i| lib.entries.get(i))
-                .filter(|e| !app.lib.ai.lib.contains_key(&e.uuid) && !app.lib.ai.lib_err.contains(&e.uuid))
+                .filter(|e| !app.ai.lib.contains_key(&e.uuid) && !app.ai.lib_err.contains(&e.uuid))
                 .map(|e| (e.uuid.clone(), lib.bin_path(e)))
                 .collect();
             if items.is_empty() {
                 app.lib.status = "The AI has already looked at these defects.".into();
                 return;
             }
-            app.lib.ai.run = Some((prog.clone(), items.len(), cancel.clone()));
+            app.ai.run = Some((prog.clone(), items.len(), cancel.clone()));
             app.spawn(
                 move || {
-                    let out = ai_batches(&m, &items, &prog, &cancel, &rp, |(_, f)| {
+                    let out = aiui::batches(&m, &items, &prog, &cancel, &rp, |(_, f)| {
                         f.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::defectbin::parse_bin(&b, true).ok()).map(|b| b.channels).unwrap_or_default()
                     });
                     (m, None, out)
                 },
-                |app, _, (m, folder, out)| ai_done(app, m, folder, out.into_iter().map(|((u, _), x)| (Err(u), x)).collect()),
+                |app, _, (m, folder, out)| aiui::done(app, m, folder, out.into_iter().map(|((u, _), x)| (Err(u), x)).collect()),
             );
         }
     }
 }
 
-/// Model on a list of defects; `channels` reads the images of one (empty = no image). The model runs on one CPU
-/// core per call, so the defects are shared out over all cores but one (kept for the UI), 64 at a time.
-fn ai_batches<K: Clone + Send + Sync>(
-    m: &ai::Model,
-    keys: &[K],
-    prog: &AtomicUsize,
-    cancel: &AtomicBool,
-    rp: &Arc<dyn Fn() + Send + Sync>,
-    channels: impl Fn(&K) -> Vec<crate::defectbin::Gray> + Sync,
-) -> Vec<(K, Option<ai::Pred>)> {
-    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-    let workers = cores.saturating_sub(1).clamp(1, 16).min(keys.len().div_ceil(64).max(1));
-    let next = AtomicUsize::new(0);
-    let parts: Vec<Vec<(K, Option<ai::Pred>)>> = std::thread::scope(|s| {
-        let hs: Vec<_> = (0..workers)
-            .map(|_| {
-                s.spawn(|| {
-                    let mut out = vec![];
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed) * 64;
-                        if i >= keys.len() || cancel.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        out.extend(ai_chunk(m, &keys[i..(i + 64).min(keys.len())], prog, &channels));
-                        rp();
-                    }
-                    out
-                })
-            })
-            .collect();
-        // a worker that panicked (never expected) just loses its defects: they stay "not run"
-        hs.into_iter().filter_map(|h| h.join().ok()).collect()
-    });
-    let mut out: Vec<(K, Option<ai::Pred>)> = parts.into_iter().flatten().collect();
-    // defects without a usable image first, as before
-    out.sort_by_key(|(_, p)| p.is_some());
-    out
-}
-
-fn ai_chunk<K: Clone>(m: &ai::Model, chunk: &[K], prog: &AtomicUsize, channels: &impl Fn(&K) -> Vec<crate::defectbin::Gray>) -> Vec<(K, Option<ai::Pred>)> {
-    let mut out = Vec::with_capacity(chunk.len());
-    let mut inputs = vec![];
-    let mut ok = vec![];
-    for k in chunk {
-        match m.input(&channels(k)) {
-            Ok(x) => {
-                inputs.push(x);
-                ok.push(k.clone());
-            }
-            Err(_) => out.push((k.clone(), None)),
-        }
-    }
-    match m.predict(&inputs) {
-        Ok(ps) => out.extend(ok.into_iter().zip(ps).map(|(k, p)| (k, m.pred(&p)))),
-        Err(_) => out.extend(ok.into_iter().map(|k| (k, None))),
-    }
-    prog.fetch_add(chunk.len(), Ordering::Relaxed);
-    out
-}
-
-/// Store the results of a run (Ok = period row, Err = library UUID; None = no usable image).
-fn ai_done(app: &mut App, m: Arc<ai::Model>, folder: Option<PathBuf>, out: Vec<(Result<usize, String>, Option<ai::Pred>)>) {
-    let cancelled = app.lib.ai.run.as_ref().map(|r| r.2.load(Ordering::Relaxed)).unwrap_or(false);
-    app.lib.ai.run = None;
-    // the model or the period changed meanwhile: these suggestions do not belong here any more
-    let same_model = app.lib.ai.model.as_ref().map(|x| Arc::ptr_eq(x, &m)).unwrap_or(false);
-    let same_period = folder.is_none() || app.period.as_ref().map(|p| Some(&p.folder) == folder.as_ref()).unwrap_or(false);
-    if !same_model || !same_period {
-        return;
-    }
-    let (mut sug, mut unsure, mut failed) = (0, 0, 0);
-    for (k, p) in out {
-        match (&p, p.map(|p| p.accepted)) {
-            (None, _) => failed += 1,
-            (_, Some(true)) => sug += 1,
-            _ => unsure += 1,
-        }
-        let ai = &mut app.lib.ai;
-        match (k, p) {
-            (Ok(r), Some(p)) => {
-                ai.rows.insert(r, p);
-            }
-            (Ok(r), None) => {
-                ai.rows_err.insert(r);
-            }
-            (Err(u), Some(p)) => {
-                ai.lib.insert(u, p);
-            }
-            (Err(u), None) => {
-                ai.lib_err.insert(u);
-            }
-        }
-    }
-    app.lib.ai.gen += 1;
-    app.lib.status = format!(
-        "AI{}: {} suggested, {} uncertain{}.",
-        if cancelled { " (cancelled)" } else { "" },
-        sug,
-        unsure,
-        if failed > 0 { format!(", {} without a usable image", failed) } else { String::new() }
-    );
-    app.lib.invalidate();
-}
-
 /// Put the selected (or all shown) period defects whose suggestion is above the threshold into the suggested
 /// target type: one drop per type (each can be undone with Ctrl+Z). Defects already in the library are left alone.
 fn ai_accept(app: &mut App) {
-    if app.lib.ai.model.is_none() || app.lib.source != Source::Period {
+    if app.ai.model.is_none() || app.lib.source != Source::Period {
         return;
     }
     let Some(lib) = app.lib.lib.as_ref() else {
@@ -1680,12 +1405,12 @@ fn ai_accept(app: &mut App) {
     let mut in_lib = 0;
     let mut not_type: BTreeSet<String> = BTreeSet::new();
     for r in keys {
-        let Some(p) = app.lib.ai.rows.get(&r).filter(|p| p.accepted) else { continue };
+        let Some(p) = app.ai.rows.get(&r).filter(|p| p.accepted) else { continue };
         if app.lib.row_target(r).is_some() {
             in_lib += 1;
             continue;
         }
-        let t = app.lib.ai.type_of(p);
+        let t = app.ai.type_of(p);
         match lib.types.iter().find(|x| x.trim().eq_ignore_ascii_case(t.trim())) {
             Some(x) => groups.entry(x.clone()).or_default().push(r),
             None => {
@@ -1717,37 +1442,37 @@ fn ai_accept(app: &mut App) {
 fn ai_section(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.strong("AI");
-        let busy = app.lib.ai.loading || app.lib.ai.run.is_some();
+        let busy = app.ai.loading || app.ai.run.is_some();
         if ui.add_enabled(!busy, egui::Button::new("📂 Model…")).on_hover_text("Choose a model folder made by the training (defect_model.onnx + model.json)").clicked() {
-            ai_pick(app);
+            aiui::pick(app);
         }
-        if app.lib.ai.loading {
+        if app.ai.loading {
             ui.spinner();
             ui.label("Loading the model…");
-        } else if let Some(m) = &app.lib.ai.model {
+        } else if let Some(m) = &app.ai.model {
             ui.label(RichText::new(format!("{} · {}", m.name, m.device)).monospace().small()).on_hover_text(format!("{}\n{}", m.summary(), m.dir.display()));
         } else {
             ui.label(RichText::new("no model").weak());
         }
     });
-    if !app.lib.ai.err.is_empty() {
-        ui.colored_label(CHG_C, RichText::new(&app.lib.ai.err).small());
+    if !app.ai.err.is_empty() {
+        ui.colored_label(CHG_C, RichText::new(&app.ai.err).small());
     }
-    let Some(m) = app.lib.ai.model.clone() else { return };
+    let Some(m) = app.ai.model.clone() else { return };
     if let Some(l) = &app.lib.lib {
         let miss: Vec<&String> = m.classes.iter().filter(|c| !l.types.iter().any(|t| t.trim().eq_ignore_ascii_case(c.trim()))).collect();
         if !miss.is_empty() {
             ui.colored_label(CHG_C, RichText::new(format!("Model types that are not target types of this library: {} (add or rename them, or these suggestions cannot be accepted).", miss.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))).small());
         }
     }
-    let running = app.lib.ai.run.is_some();
+    let running = app.ai.run.is_some();
     let what = if app.lib.sel.is_empty() { format!("{} shown", app.lib.list.len()) } else { format!("{} selected", app.lib.sel.len()) };
     ui.horizontal_wrapped(|ui| {
         let n = if app.lib.sel.is_empty() { app.lib.list.len() } else { app.lib.sel.len() };
-        if ui.add_enabled(!running && !app.lib.ai.loading && n > 0, egui::Button::new("🤖 AI suggest")).on_hover_text(format!("Run the model on the {} defects (those it has not looked at yet)", what)).clicked() {
+        if ui.add_enabled(!running && !app.ai.loading && n > 0, egui::Button::new("🤖 AI suggest")).on_hover_text(format!("Run the model on the {} defects (those it has not looked at yet)", what)).clicked() {
             ai_run(app);
         }
-        let can_acc = !running && !app.lib.ai.loading && app.lib.source == Source::Period && app.lib.lib.is_some() && app.lib.row_map_ready;
+        let can_acc = !running && !app.ai.loading && app.lib.source == Source::Period && app.lib.lib.is_some() && app.lib.row_map_ready;
         let tip = if app.lib.source == Source::Period {
             format!("Put the {} defects whose suggestion is above the threshold into the suggested target type (one drop per type, Ctrl+Z undoes). Defects already in the library are not changed.", what)
         } else {
@@ -1756,18 +1481,18 @@ fn ai_section(app: &mut App, ui: &mut egui::Ui) {
         if ui.add_enabled(can_acc, egui::Button::new("✔ Accept suggestions")).on_hover_text(tip).clicked() {
             ai_accept(app);
         }
-        if let Some((_, _, c)) = &app.lib.ai.run {
+        if let Some((_, _, c)) = &app.ai.run {
             if ui.button("Cancel").clicked() {
                 c.store(true, Ordering::Relaxed);
             }
         }
     });
-    if let Some((p, n, _)) = &app.lib.ai.run {
+    if let Some((p, n, _)) = &app.ai.run {
         let k = p.load(Ordering::Relaxed);
         ui.add(egui::ProgressBar::new(k as f32 / (*n).max(1) as f32).text(format!("AI: {} / {}", k, n)));
     }
     // counts over the shown defects
-    let ai = &app.lib.ai;
+    let ai = &app.ai;
     let (mut sug, mut unsure, mut failed, mut todo) = (0, 0, 0, 0);
     for &k in &app.lib.list {
         let (p, f) = match app.lib.source {
@@ -2204,30 +1929,6 @@ mod tests {
         assert_eq!(o, vec!["top tin", "Roller mark", "X"]);
     }
 
-    #[test]
-    fn ai_filter() {
-        use super::{AiShow, AiUi};
-        use crate::ai::Pred;
-        // no model: type names are empty, so only the model-free filters are checked here
-        let mut a = AiUi::new();
-        let sure = Pred { class: 0, conf: 0.97, accepted: true };
-        let unsure = Pred { class: 0, conf: 0.5, accepted: false };
-        a.show = AiShow::All;
-        assert!(a.pass(None, false, None));
-        a.show = AiShow::Suggested;
-        assert!(a.pass(Some(&sure), false, None) && !a.pass(Some(&unsure), false, None) && !a.pass(None, false, None));
-        a.show = AiShow::Uncertain;
-        assert!(!a.pass(Some(&sure), false, None) && a.pass(Some(&unsure), false, None));
-        a.show = AiShow::NotRun;
-        assert!(a.pass(None, false, None) && !a.pass(None, true, None) && !a.pass(Some(&sure), false, None));
-        a.show = AiShow::Failed;
-        assert!(a.pass(None, true, None) && !a.pass(None, false, None));
-        a.show = AiShow::Disagree;
-        assert!(!a.pass(Some(&sure), false, None), "not in the library: no disagreement");
-        assert!(a.pass(Some(&sure), false, Some("Void")), "type \"\" differs from Void");
-        assert!(!a.pass(Some(&unsure), false, Some("Void")), "uncertain ones are not counted");
-    }
-
     /// Library .bin files through the same path as AI suggest on the library (FS5D_AI_MODEL, FS5D_AI_EXPECT as in
     /// ai.rs); skipped when the variables are not set.
     #[test]
@@ -2247,7 +1948,7 @@ mod tests {
         keys.push(("missing".into(), Some("no/such/file.bin".into())));
         let (prog, cancel) = (AtomicUsize::new(0), AtomicBool::new(false));
         let rp: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
-        let out = super::ai_batches(&m, &keys, &prog, &cancel, &rp, |(_, f)| {
+        let out = crate::aiui::batches(&m, &keys, &prog, &cancel, &rp, |(_, f)| {
             f.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::defectbin::parse_bin(&b, true).ok()).map(|b| b.channels).unwrap_or_default()
         });
         assert_eq!(out.len(), keys.len());
