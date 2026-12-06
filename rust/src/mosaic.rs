@@ -362,7 +362,7 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
             let n = if app.msel.is_empty() { app.mos.list.len() } else { sel.len() };
             let what = if app.msel.is_empty() { format!("{} {}", n, app.tr("trong lưới", "in the grid")) } else { format!("{} {}", n, app.tr("đang chọn", "selected")) };
             let tip = format!("{} {}{}", app.tr("Chạy model AI trên", "Run the AI model on the"), what, app.tr(" lỗi (chỉ những lỗi AI chưa xem)", " defects (only those it has not looked at yet)"));
-            if ui.add_enabled(!busy && n > 0, egui::Button::new(app.tr("🤖 AI gợi ý", "🤖 AI suggest"))).on_hover_text(tip).clicked() {
+            if ui.add_enabled(!busy && n > 0, egui::Button::new(app.tr("AI gợi ý", "AI suggest"))).on_hover_text(tip).clicked() {
                 let keys: Vec<usize> = if app.msel.is_empty() { app.mos.list.iter().map(|&r| r as usize).collect() } else { sel };
                 aiui::run_rows(app, keys);
             }
@@ -402,7 +402,7 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     if !app.ai.err.is_empty() {
-        ui.colored_label(Color32::from_rgb(0xe0, 0x8a, 0x1e), RichText::new(&app.ai.err).small());
+        ui.colored_label(crate::app::WARN_C, RichText::new(&app.ai.err).small());
     }
     if let Some((p, n, _)) = &app.ai.run {
         let k = p.load(std::sync::atomic::Ordering::Relaxed);
@@ -455,7 +455,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let roots = app.image_roots();
     if roots.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            ui.colored_label(Color32::from_rgb(0xc9, 0x85, 0x00), app.tr("Chưa khai báo thư mục ảnh lỗi nên chưa hiện được ảnh.", "No defect image folder set yet, so no images can be shown."));
+            ui.colored_label(crate::app::WARN_C, app.tr("Chưa khai báo thư mục ảnh lỗi nên chưa hiện được ảnh.", "No defect image folder set yet, so no images can be shown."));
             if ui.link(app.tr("Cài đặt", "Settings")).clicked() {
                 app.tab = crate::app::Tab::Settings;
             }
@@ -605,7 +605,7 @@ pub fn bin_file_detail(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("binf").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new(app.tr("File .bin", ".bin file")).strong());
-            if ui.small_button("✕").clicked() {
+            if ui.small_button("✖").clicked() {
                 close = true;
             }
         });

@@ -37,6 +37,10 @@ pub const SLOTS: [Color32; 7] = [
     Color32::from_rgb(0x0c, 0xa3, 0x0c),
     Color32::from_rgb(0x90, 0x85, 0xe9),
 ];
+/// Text colors of messages, shared by every tab: error, warning, success.
+pub const ERR_C: Color32 = Color32::from_rgb(0xe6, 0x67, 0x67);
+pub const WARN_C: Color32 = Color32::from_rgb(0xd0, 0x80, 0x20);
+pub const OK_C: Color32 = Color32::from_rgb(0x2e, 0xa0, 0x43);
 pub const OTHER: Color32 = Color32::from_rgb(0x7d, 0x7c, 0x75);
 
 /// FS5D profile tables: number in the table name -> profile name (from the user's system)
@@ -770,14 +774,14 @@ impl App {
             }
             if let Some((_, n)) = &self.opening {
                 ui.spinner();
-                ui.label(RichText::new(format!("{} {n}…", self.tr("Đang mở", "Opening"))).italics());
+                ui.label(RichText::new(format!("{} {n}…", self.tr("Đang mở", "Opening"))).weak());
             } else if self.scanning_periods {
                 ui.spinner().on_hover_text(self.tr("Đang tìm các period trong thư mục dữ liệu…", "Looking for periods in the data folder…"));
             }
             if let Some(d) = self.d.clone() {
                 let vi = self.vi;
                 let chip = |ui: &mut egui::Ui, k: &str, v: String| {
-                    egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+                    egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                         ui.label(RichText::new(k).weak().small());
                         ui.label(RichText::new(v).strong().small());
                     })
@@ -798,8 +802,8 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button(self.tr("❓ Trợ giúp", "❓ Help"), |ui| {
-                    if ui.button(self.tr("ℹ Giới thiệu", "ℹ About")).clicked() {
+                ui.menu_button(self.tr("Trợ giúp", "Help"), |ui| {
+                    if ui.button(self.tr("Giới thiệu", "About")).clicked() {
                         self.about = true;
                         ui.close_menu();
                     }
@@ -864,7 +868,7 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(self.tr("📦 Đóng gói (Export pack)…", "📦 Export pack…")).on_hover_text(self.tr("Gộp MySQL + ảnh lỗi thành file .fs5d.zip để chép sang máy khác", "Pack MySQL + defect images into .fs5d.zip files to copy to another PC")).clicked() {
+                if ui.button(self.tr("Đóng gói (Export pack)…", "Export pack…")).on_hover_text(self.tr("Gộp MySQL + ảnh lỗi thành file .fs5d.zip để chép sang máy khác", "Pack MySQL + defect images into .fs5d.zip files to copy to another PC")).clicked() {
                     crate::packexp::show(self);
                 }
             });
@@ -903,7 +907,7 @@ impl eframe::App for App {
                 ui.vertical_centered(|ui| {
                     ui.add_space(ui.available_height() / 3.0);
                     if let Some(e) = &self.load_err {
-                        ui.colored_label(Color32::from_rgb(0xe6, 0x67, 0x67), e);
+                        ui.colored_label(ERR_C, e);
                     }
                     match (&self.period, loading) {
                         (None, _) if self.opening.is_some() => {
@@ -917,7 +921,7 @@ impl eframe::App for App {
                             }
                         }
                         (Some(_), Some((LoadState::Error, e))) => {
-                            ui.colored_label(Color32::from_rgb(0xe6, 0x67, 0x67), format!("{} {}", self.tr("Lỗi đọc defect:", "Error reading defects:"), e.unwrap_or_default()));
+                            ui.colored_label(ERR_C, format!("{} {}", self.tr("Lỗi đọc defect:", "Error reading defects:"), e.unwrap_or_default()));
                         }
                         (Some(p), _) => {
                             let pr = p.progress.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0;
@@ -1047,9 +1051,9 @@ impl App {
                     ui.end_row();
                 });
                 if locked > 0.0 {
-                    ui.colored_label(Color32::from_rgb(0xe6, 0x67, 0x67), format!("{} {:.0} s", tr(vi, "Sai quá nhiều lần. Thử lại sau", "Too many wrong answers. Try again in"), locked.ceil()));
+                    ui.colored_label(ERR_C, format!("{} {:.0} s", tr(vi, "Sai quá nhiều lần. Thử lại sau", "Too many wrong answers. Try again in"), locked.ceil()));
                 } else if !err.is_empty() {
-                    ui.colored_label(Color32::from_rgb(0xe6, 0x67, 0x67), &err);
+                    ui.colored_label(ERR_C, &err);
                 }
                 ui.horizontal(|ui| {
                     ok |= ui.add_enabled(locked <= 0.0, egui::Button::new(tr(vi, "Đăng nhập", "Log in"))).clicked();

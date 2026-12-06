@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-pub const OK_C: Color32 = Color32::from_rgb(0x2e, 0xa0, 0x43);
+pub const OK_C: Color32 = crate::app::OK_C;
 pub const CHG_C: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x1e);
 const SEL_C: Color32 = Color32::from_rgb(57, 135, 229);
 const MULTI_C: Color32 = Color32::from_rgb(0xf0, 0xdc, 0x00);
@@ -1113,7 +1113,7 @@ fn keys(app: &mut App, ctx: &egui::Context) {
 fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     // toolbar
     ui.horizontal_wrapped(|ui| {
-        if ui.button("🗋 New").on_hover_text("Create a new library (a folder)").clicked() {
+        if ui.button("➕ New").on_hover_text("Create a new library (a folder)").clicked() {
             let parent = default_parent(app);
             app.lib.dlg = Some(Dlg::New { name: String::new(), parent, err: String::new() });
         }
@@ -1121,7 +1121,7 @@ fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             load_dialog(app);
         }
         let has = app.lib.lib.is_some();
-        if ui.add_enabled(has, egui::Button::new("✏ Rename")).clicked() {
+        if ui.add_enabled(has, egui::Button::new("Rename")).clicked() {
             let name = app.lib.lib.as_ref().map(|l| l.name.clone()).unwrap_or_default();
             app.lib.dlg = Some(Dlg::Rename { name, err: String::new() });
         }
@@ -1143,7 +1143,7 @@ fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     import_drop(app);
                 }
             });
-            ui.menu_button("🏷 Classes", |ui| {
+            ui.menu_button("Classes", |ui| {
                 if ui.button("Load recipe (.xml)…").on_hover_text("Take the target types from an ISRA type-classification recipe").clicked() {
                     ui.close_menu();
                     load_recipe(app);
@@ -1469,7 +1469,7 @@ fn ai_section(app: &mut App, ui: &mut egui::Ui) {
     let what = if app.lib.sel.is_empty() { format!("{} shown", app.lib.list.len()) } else { format!("{} selected", app.lib.sel.len()) };
     ui.horizontal_wrapped(|ui| {
         let n = if app.lib.sel.is_empty() { app.lib.list.len() } else { app.lib.sel.len() };
-        if ui.add_enabled(!running && !app.ai.loading && n > 0, egui::Button::new("🤖 AI suggest")).on_hover_text(format!("Run the model on the {} defects (those it has not looked at yet)", what)).clicked() {
+        if ui.add_enabled(!running && !app.ai.loading && n > 0, egui::Button::new("AI suggest")).on_hover_text(format!("Run the model on the {} defects (those it has not looked at yet)", what)).clicked() {
             ai_run(app);
         }
         let can_acc = !running && !app.ai.loading && app.lib.source == Source::Period && app.lib.lib.is_some() && app.lib.row_map_ready;
@@ -1635,7 +1635,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                 ui.label(format!("Remove {} defect{} from the library? Their copied files are deleted.", idx.len(), if idx.len() == 1 { "" } else { "s" }));
                 ui.label(RichText::new("Undo drop (Ctrl+Z) can bring them back while the program is open.").small().weak());
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Remove").color(Color32::from_rgb(0xe6, 0x67, 0x67))).clicked() {
+                    if ui.button(RichText::new("Remove").color(crate::app::ERR_C)).clicked() {
                         if let Some(l) = app.lib.lib.as_mut() {
                             let (n, errs) = l.remove(idx);
                             app.lib.status = format!("Removed {} defect{}. Ctrl+Z undoes.{}", n, if n == 1 { "" } else { "s" }, if errs.is_empty() { String::new() } else { format!(" Problems: {}", errs.join("; ")) });
@@ -1764,7 +1764,7 @@ fn export_csv(app: &mut App, ctx: &egui::Context) {
         },
         |app, ctx, r| {
             let m = match r {
-                Ok(p) => format!("✓ Saved {}", p.display()),
+                Ok(p) => format!("✔ Saved {}", p.display()),
                 Err(e) => format!("Could not save the file: {}", e),
             };
             app.lib.status = m.clone();

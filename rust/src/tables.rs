@@ -377,7 +377,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             load_page(app);
         }
         if let Some(e) = &app.tabs.err {
-            ui.colored_label(egui::Color32::from_rgb(0xd0, 0x3b, 0x3b), e);
+            ui.colored_label(crate::app::ERR_C, e);
         }
         let Some((_, _, rows)) = &app.tabs.page else { return };
         let rows = rows.clone();

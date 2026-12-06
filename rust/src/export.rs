@@ -249,7 +249,7 @@ pub fn save_dialog(app: &mut App, name: &str, filter: (&str, &[&str])) -> Option
 fn done_msg(app: &mut App, ctx: &egui::Context, r: Result<PathBuf, String>) {
     match r {
         Ok(p) => {
-            let m = format!("{} {}", app.tr("✓ Đã lưu", "✓ Saved"), p.display());
+            let m = format!("{} {}", app.tr("✔ Đã lưu", "✔ Saved"), p.display());
             app.toast(ctx, m)
         }
         Err(e) => {

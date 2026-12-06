@@ -77,7 +77,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         pick = Some(None);
                     }
                     for n in app.tc_presets.keys() {
-                        let lab = if Some(n) == app.tc_active.as_ref() { format!("{}  ✓", n) } else { n.clone() };
+                        let lab = if Some(n) == app.tc_active.as_ref() { format!("{}  ✔", n) } else { n.clone() };
                         if ui.selectable_label(ed.cur.as_ref() == Some(n), lab).clicked() {
                             pick = Some(Some(n.clone()));
                         }

@@ -95,7 +95,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width(980.0);
         if let Some(e) = &app.load_err {
-            ui.colored_label(egui::Color32::from_rgb(0xd0, 0x3b, 0x3b), e);
+            ui.colored_label(crate::app::ERR_C, e);
         }
         // ---------- open a period ----------
         let t = app.tr("Mở dữ liệu", "Open data");
@@ -114,7 +114,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                         open_folder(app, &f);
                     }
                 }
-                if ui.button(app.tr("📦 Mở file pack…", "📦 Open pack file…")).on_hover_text(app.tr("Mở file <period>.db.fs5d.zip trực tiếp, không cần giải nén", "Open a <period>.db.fs5d.zip file directly, no extracting")).clicked() {
+                if ui.button(app.tr("📂 Mở file pack…", "📂 Open pack file…")).on_hover_text(app.tr("Mở file <period>.db.fs5d.zip trực tiếp, không cần giải nén", "Open a <period>.db.fs5d.zip file directly, no extracting")).clicked() {
                     let mut d = rfd::FileDialog::new().add_filter("FS5D pack", &["zip"]);
                     if let Some(r) = app.data_root() {
                         d = d.set_directory(r);
@@ -446,7 +446,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         // ---------- one .bin file ----------
         let t = app.tr("Xem một file .bin", "View one .bin file");
         section(ui, t, |ui| {
-            if ui.button(app.tr("📄 Chọn file .bin…", "📄 Choose a .bin file…")).clicked() {
+            if ui.button(app.tr("📂 Chọn file .bin…", "📂 Choose a .bin file…")).clicked() {
                 if let Some(f) = rfd::FileDialog::new().add_filter("FS5D defect", &["bin"]).pick_file() {
                     crate::mosaic::open_bin_file(app, f.display().to_string());
                 }
