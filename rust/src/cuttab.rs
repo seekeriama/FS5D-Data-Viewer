@@ -239,7 +239,7 @@ fn export_plates(app: &mut App, ctx: &egui::Context, r: &Res) {
 
 fn write(app: &mut App, ctx: &egui::Context, path: std::path::PathBuf, s: String) {
     let m = match std::fs::write(&path, s.as_bytes()) {
-        Ok(_) => format!("✓ Saved {}", path.display()),
+        Ok(_) => format!("✔ Saved {}", path.display()),
         Err(e) => format!("Could not save the file: {}", e),
     };
     app.toast(ctx, m);
@@ -456,7 +456,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     );
     if lane_filter {
         ui.horizontal(|ui| {
-            ui.colored_label(Color32::from_rgb(0xd0, 0x80, 0x20), "The Plate filter (real knives) is on, so some defects are missing here.");
+            ui.colored_label(crate::app::WARN_C, "The Plate filter (real knives) is on, so some defects are missing here.");
             if ui.small_button("Show all plates").clicked() {
                 app.f.lane_on.values_mut().for_each(|v| *v = true);
                 app.f.dirty = true;
@@ -464,13 +464,13 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         });
     }
     if nlanes == 0 || nplates == 0 {
-        ui.colored_label(Color32::from_rgb(0xd0, 0x80, 0x20), "No complete plate fits: check the plate size, lanes and the time filter.");
+        ui.colored_label(crate::app::WARN_C, "No complete plate fits: check the plate size, lanes and the time filter.");
         return;
     }
     let edge_out = r.knives.lanes.first().map(|f| f.0 > r.center + r.net_w / 2.0 + 0.5).unwrap_or(false)
         || r.knives.lanes.last().map(|f| f.1 < r.center - r.net_w / 2.0 - 0.5).unwrap_or(false);
     if edge_out {
-        ui.colored_label(Color32::from_rgb(0xd0, 0x80, 0x20), "The lane block is wider than the net ribbon: the outer plates are partly outside the inspected glass.");
+        ui.colored_label(crate::app::WARN_C, "The lane block is wider than the net ribbon: the outer plates are partly outside the inspected glass.");
     }
 
     // ---- KPIs

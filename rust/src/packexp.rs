@@ -9,7 +9,7 @@
 use crate::app::App;
 use crate::pack::{self, Control, Throttle, Writer};
 use crate::util::{dt_to_epoch, epoch_parts, epoch_to_str, find_guid, guid_key};
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -621,7 +621,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut start: Option<Plan> = None;
     let mut save_st: Vec<(&str, serde_json::Value)> = vec![];
     let cur_period = app.period.as_ref().map(|p| p.folder.display().to_string());
-    egui::Window::new(tr("📦 Đóng gói dữ liệu (Export pack)", "📦 Export pack"))
+    egui::Window::new(tr("Đóng gói dữ liệu (Export pack)", "Export pack"))
         .open(&mut open)
         .default_width(640.0)
         .resizable(true)
@@ -662,13 +662,13 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                                 ui.label(RichText::new(tr(
                                     "Không có pack DB: bảng defect sẽ được đọc từ thư mục period (không giới hạn tốc độ). Nên tích Database hoặc chọn file .db.fs5d.zip.",
                                     "No DB pack: the defect table is read from the period folder (no speed limit). Better tick Database or pick the .db.fs5d.zip file.",
-                                )).small().color(Color32::from_rgb(0xd0, 0x90, 0x20)));
+                                )).small().color(crate::app::WARN_C));
                             }
                             if e.busy_warn {
                                 ui.label(RichText::new(tr(
                                     "⚠ defect.MYD vừa thay đổi trong 10 phút qua: period có thể đang được scanner ghi. Nên đóng gói period đã kết thúc.",
                                     "⚠ defect.MYD changed in the last 10 minutes: the scanner may still be writing this period. Better pack a finished period.",
-                                )).small().color(Color32::from_rgb(0xd0, 0x50, 0x30)));
+                                )).small().color(crate::app::WARN_C));
                             }
                         });
                         ui.end_row();
@@ -740,7 +740,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                                     b.display()
                                 ))
                                 .small()
-                                .color(Color32::from_rgb(0xd0, 0x50, 0x30)));
+                                .color(crate::app::WARN_C));
                             }
                             let np = e.hours.iter().filter(|h| h.packed).count();
                             if np > 0 {
@@ -807,7 +807,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 }
                 egui::ScrollArea::vertical().max_height(160.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in &g.log {
-                        let c = if l.starts_with('✖') { Color32::from_rgb(0xd0, 0x40, 0x40) } else { ui.visuals().text_color() };
+                        let c = if l.starts_with('✖') { crate::app::ERR_C } else { ui.visuals().text_color() };
                         ui.label(RichText::new(l).small().color(c));
                     }
                 });

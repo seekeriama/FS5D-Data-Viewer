@@ -1282,7 +1282,7 @@ fn write_window(app: &mut App, ctx: &egui::Context) {
             ui.label("Leaves predicting");
             egui::ComboBox::from_id_salt("wcls").selected_text(&w.cls).width(220.0).show_ui(ui, |ui| {
                 for c in &pred {
-                    let lab = if done(c) { format!("{c}  ✓ applied") } else { c.clone() };
+                    let lab = if done(c) { format!("{c}  ✔ applied") } else { c.clone() };
                     if ui.selectable_label(&w.cls == c, lab).clicked() {
                         w.cls = c.clone();
                         w.blk = -1;

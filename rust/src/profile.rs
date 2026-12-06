@@ -326,7 +326,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.label(RichText::new(app.tr("↑/↓ để chuyển dòng", "↑/↓ to move between rows")).weak().small());
     });
     if let Some(e) = &app.prof.err {
-        ui.colored_label(Color32::from_rgb(0xd0, 0x3b, 0x3b), e);
+        ui.colored_label(crate::app::ERR_C, e);
     }
     let Some(rows) = app.prof.rows.clone() else {
         ui.spinner();

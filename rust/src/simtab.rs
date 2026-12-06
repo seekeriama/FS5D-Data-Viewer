@@ -11,9 +11,9 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-const RED: Color32 = Color32::from_rgb(0xd0, 0x30, 0x30);
-const AMBER: Color32 = Color32::from_rgb(0xc0, 0x80, 0x00);
-const GREEN: Color32 = Color32::from_rgb(0x20, 0x90, 0x40);
+const RED: Color32 = crate::app::ERR_C;
+const AMBER: Color32 = crate::app::WARN_C;
+const GREEN: Color32 = crate::app::OK_C;
 /// matrix cells, like PHC: right = green, wrong = yellow, header = grey
 const CELL_OK: Color32 = Color32::from_rgb(0xa8, 0xdc, 0x8c);
 const CELL_BAD: Color32 = Color32::from_rgb(0xf3, 0xe4, 0x96);
@@ -658,7 +658,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, a: &mut Acts, has_write: bool, off: 
                     ui.label(RichText::new(format!("{}  ·  feature set {}  ·  {} rule sets  ·  offset {off}  ·  {} defects", r.recipe, r.fs_hex, r.sets.len(), r.rows.len())).weak().small());
                 }
                 if let Some(b) = &s.busy {
-                    ui.label(RichText::new(b).italics().small());
+                    ui.label(RichText::new(b).weak().small());
                 }
                 if !s.status.is_empty() {
                     ui.label(RichText::new(&s.status).small());
