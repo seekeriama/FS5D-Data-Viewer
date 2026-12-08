@@ -111,7 +111,7 @@ defect library. Two builds, same results:
   probability reaches the threshold of that type, grey **AI ? Dirt 55%** when it is uncertain. A type whose threshold
   could not reach the target precision in training is always uncertain.
 - **AI** filter above the mosaic: Suggested, Uncertain, Not run yet, No usable image, Suggests another type than the
-  library, Suggests *type*.
+  library, Suggests *type*, Uncertain *type* (uncertain, with that type as the best guess).
 - **✔ Accept suggestions** (open period only): puts the selected (or all shown) defects whose suggestion is above the
   threshold into the suggested target type, one drop per type (each undone with Ctrl+Z). Defects already in the
   library are never changed by it, and a model type that is not a target type of the library is not used (the panel

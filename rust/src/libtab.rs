@@ -769,13 +769,14 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 AiShow::All => "All".to_string(),
                 AiShow::Suggested => "Suggested (above threshold)".to_string(),
                 AiShow::Uncertain => "Uncertain".to_string(),
+                AiShow::UncertainType(t) => format!("Uncertain {}", t),
                 AiShow::NotRun => "Not run yet".to_string(),
                 AiShow::Failed => "No usable image".to_string(),
                 AiShow::Type(t) => format!("Suggests {}", t),
                 AiShow::Disagree => "Suggests another type than the library".to_string(),
             };
             let mut a = app.lib.ai_show.clone();
-            egui::ComboBox::from_id_salt("laishow").selected_text(ai_txt(&a)).width(180.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("laishow").selected_text(ai_txt(&a)).width(180.0).height(500.0).show_ui(ui, |ui| {
                 for o in [AiShow::All, AiShow::Suggested, AiShow::Uncertain, AiShow::NotRun, AiShow::Failed, AiShow::Disagree] {
                     let t = ai_txt(&o);
                     ui.selectable_value(&mut a, o, t);
@@ -783,6 +784,12 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 ui.separator();
                 for c in &m.classes {
                     let o = AiShow::Type(c.clone());
+                    let t = ai_txt(&o);
+                    ui.selectable_value(&mut a, o, t);
+                }
+                ui.separator();
+                for c in &m.classes {
+                    let o = AiShow::UncertainType(c.clone());
                     let t = ai_txt(&o);
                     ui.selectable_value(&mut a, o, t);
                 }
