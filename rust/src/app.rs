@@ -1033,6 +1033,7 @@ impl App {
                 egui::Grid::new("login").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
                     ui.label(tr(vi, "Tên đăng nhập", "User name"));
                     let r = ui.add(egui::TextEdit::singleline(&mut user).password(true).desired_width(200.0));
+                    no_ime(&r);
                     if focus {
                         r.request_focus();
                     }
@@ -1045,6 +1046,7 @@ impl App {
                     ui.end_row();
                     ui.label(tr(vi, "Mật khẩu", "Password"));
                     let r = ui.add_enabled(locked <= 0.0, egui::TextEdit::singleline(&mut pass).password(true).desired_width(200.0));
+                    no_ime(&r);
                     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         ok = true;
                     }
@@ -1083,6 +1085,14 @@ impl App {
         if open && !cancel {
             self.login = Some((user, pass, err, false, code));
         }
+    }
+}
+
+/// Turn the input method (IBus / Fcitx on Linux) off while a password field has focus: its pre-edit popup
+/// would show the typed text in clear. egui-winit allows IME only while `ime` is set in the output.
+fn no_ime(r: &egui::Response) {
+    if r.has_focus() {
+        r.ctx.output_mut(|o| o.ime = None);
     }
 }
 
