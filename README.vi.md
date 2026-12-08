@@ -106,7 +106,8 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
   của type đó, màu xám **AI ? Dirt 55%** khi chưa chắc chắn. Type nào khi huấn luyện không đạt được precision mục tiêu
   thì luôn là chưa chắc chắn.
 - Bộ lọc **AI** phía trên lưới ảnh: Suggested (đạt ngưỡng), Uncertain, Not run yet, No usable image, Suggests another
-  type than the library (khác target type trong thư viện), Suggests *type*.
+  type than the library (khác target type trong thư viện), Suggests *type*, Uncertain *type* (chưa chắc, nghiêng về type đó; ở tab Danh sách
+  ảnh ghi là **Chưa chắc** *type*).
 - **✔ Accept suggestions** (chỉ với period đang mở): thả các lỗi đang chọn (hoặc tất cả lỗi đang hiện) có đề xuất đạt
   ngưỡng vào target type được đề xuất, mỗi type một lần thả (Ctrl+Z hoàn tác từng lần). Lỗi đã có trong thư viện không
   bị thay đổi, và type của model không có trong danh sách target type của thư viện thì không được dùng (khung Drop có
