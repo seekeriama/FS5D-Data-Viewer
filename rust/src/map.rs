@@ -7,6 +7,7 @@ use crate::symbols;
 use crate::util::{clock, date_dmy, fmt_int, fmt_num};
 use eframe::egui::{self, epaint::Mesh, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use egui_extras::{Column, TableBuilder};
+use crate::theme;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -248,16 +249,10 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
         }
         // ---- types
         ui.add_enabled_ui(!tc_on, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(app.tr("Loại lỗi (Type)", "Defect type")).small().strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(app.tr("tất cả / bỏ", "all / none")).clicked() {
-                        let all = !app.f.type_on.iter().all(|&x| x);
-                        app.f.type_on.iter_mut().for_each(|x| *x = all);
-                        app.f.dirty = true;
-                    }
-                });
-            });
+            if let Some(all) = theme::all_none(ui, app.tr("Loại lỗi (Type)", "Defect type"), app.tr("tất cả", "all"), app.tr("bỏ", "none")) {
+                app.f.type_on.iter_mut().for_each(|x| *x = all);
+                app.f.dirty = true;
+            }
             for &t in &app.f.type_rank.clone() {
                 ui.horizontal(|ui| {
                     let mut on = app.f.type_on[t];
@@ -276,38 +271,62 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
                     });
                 });
             }
-            ui.add_space(6.0);
             // ---- classes
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Class").small().strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(app.tr("tất cả / bỏ", "all / none")).clicked() {
-                        let all = !app.f.class_on.values().all(|&x| x);
-                        app.f.class_on.values_mut().for_each(|x| *x = all);
+            if let Some(all) = theme::all_none(ui, "Class", app.tr("tất cả", "all"), app.tr("bỏ", "none")) {
+                app.f.class_on.values_mut().for_each(|x| *x = all);
+                app.f.dirty = true;
+            }
+            theme::chip_row(ui, |ui| {
+                for k in app.f.classes.clone() {
+                    let on = app.f.class_on[&k];
+                    let tip = format!("{} {}", fmt_int(app.f.class_count[&k] as i64, vi), app.tr("lỗi", "defects"));
+                    if theme::chip(ui, on, &k.to_string(), Some(app.class_color(k))).on_hover_text(tip).clicked() {
+                        app.f.class_on.insert(k, !on);
                         app.f.dirty = true;
                     }
-                });
-            });
-            ui.horizontal_wrapped(|ui| {
-                for k in app.f.classes.clone() {
-                    let mut on = app.f.class_on[&k];
-                    let c = app.class_color(k);
-                    ui.allocate_ui_with_layout(egui::vec2(50.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        if ui.checkbox(&mut on, "").on_hover_text(format!("{} {}", fmt_int(app.f.class_count[&k] as i64, vi), app.tr("lỗi", "defects"))).changed() {
-                            app.f.class_on.insert(k, on);
-                            app.f.dirty = true;
-                        }
-                        swatch(ui, c);
-                        ui.label(k.to_string());
-                    });
-                    ui.add_space(4.0);
                 }
             });
         });
-        ui.add_space(6.0);
+        // ---- plate lanes (from the plate codes; lane 1 = leftmost plate on the map)
+        if !app.f.lanes.is_empty() {
+            if let Some(all) = theme::all_none(ui, app.tr("Tấm", "Plate"), app.tr("tất cả", "all"), app.tr("bỏ", "none")) {
+                app.f.lane_on.values_mut().for_each(|x| *x = all);
+                app.f.dirty = true;
+            }
+            theme::chip_row(ui, |ui| {
+                for k in app.f.lanes.clone() {
+                    let on = app.f.lane_on[&k];
+                    let n = app.f.lane_count.get(&k).copied().unwrap_or(0);
+                    let (text, tip) = if k == 0 {
+                        (app.tr("Ngoài tấm", "No plate").to_string(), app.tr("Lỗi ngoài dao cắt dọc, hoặc trước dao cắt ngang đầu tiên / sau dao cuối", "Defects outside the length knives, or before the first / after the last cross cut"))
+                    } else {
+                        (format!("{} {}", app.tr("Tấm", "Plate"), k), app.tr("Tấm 1 = tấm bên trái bản đồ", "Plate 1 = leftmost plate on the map"))
+                    };
+                    if theme::chip(ui, on, &text, None).on_hover_text(format!("{} {} — {}", fmt_int(n as i64, vi), app.tr("lỗi", "defects"), tip)).clicked() {
+                        app.f.lane_on.insert(k, !on);
+                        app.f.dirty = true;
+                    }
+                }
+            });
+        }
+        // ---- cameras
+        if let Some(all) = theme::all_none(ui, "Camera", app.tr("tất cả", "all"), app.tr("bỏ", "none")) {
+            app.f.cam_on.values_mut().for_each(|x| *x = all);
+            app.f.dirty = true;
+        }
+        theme::chip_row(ui, |ui| {
+            for k in app.f.cams.clone() {
+                let on = app.f.cam_on[&k];
+                let n = app.f.cam_count.get(&k).copied().unwrap_or(0);
+                if theme::chip(ui, on, &k.to_string(), None).on_hover_text(format!("Cam {k}: {} {}", fmt_int(n as i64, vi), app.tr("lỗi", "defects"))).clicked() {
+                    app.f.cam_on.insert(k, !on);
+                    app.f.dirty = true;
+                }
+            }
+        });
+        ui.add_space(10.0);
         // ---- size
-        ui.label(RichText::new(app.tr("Kích thước (mm)", "Size (mm)")).small().strong());
+        theme::section(ui, app.tr("Kích thước (mm)", "Size (mm)"));
         ui.horizontal(|ui| {
             ui.label("≥");
             if ui.add(egui::TextEdit::singleline(&mut app.f.size_min).desired_width(70.0).hint_text("0")).changed() {
@@ -315,60 +334,9 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
             }
             ui.label(RichText::new("max(W,L)").weak().small());
         });
-        ui.add_space(6.0);
-        // ---- cameras
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Camera").small().strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(app.tr("tất cả / bỏ", "all / none")).clicked() {
-                    let all = !app.f.cam_on.values().all(|&x| x);
-                    app.f.cam_on.values_mut().for_each(|x| *x = all);
-                    app.f.dirty = true;
-                }
-            });
-        });
-        ui.horizontal_wrapped(|ui| {
-            for k in app.f.cams.clone() {
-                let mut on = app.f.cam_on[&k];
-                let n = app.f.cam_count.get(&k).copied().unwrap_or(0);
-                if ui.checkbox(&mut on, format!("Cam {}", k)).on_hover_text(format!("{} {}", fmt_int(n as i64, vi), app.tr("lỗi", "defects"))).changed() {
-                    app.f.cam_on.insert(k, on);
-                    app.f.dirty = true;
-                }
-            }
-        });
-        // ---- plate lanes (from the plate codes; lane 1 = leftmost plate on the map)
-        if !app.f.lanes.is_empty() {
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(app.tr("Tấm kính (làn)", "Plate (lane)")).small().strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(app.tr("tất cả / bỏ", "all / none")).clicked() {
-                        let all = !app.f.lane_on.values().all(|&x| x);
-                        app.f.lane_on.values_mut().for_each(|x| *x = all);
-                        app.f.dirty = true;
-                    }
-                });
-            });
-            ui.horizontal_wrapped(|ui| {
-                for k in app.f.lanes.clone() {
-                    let mut on = app.f.lane_on[&k];
-                    let n = app.f.lane_count.get(&k).copied().unwrap_or(0);
-                    let (text, tip) = if k == 0 {
-                        (app.tr("Ngoài tấm", "No plate").to_string(), app.tr("Lỗi ngoài dao cắt dọc, hoặc trước dao cắt ngang đầu tiên / sau dao cuối", "Defects outside the length knives, or before the first / after the last cross cut"))
-                    } else {
-                        (format!("{} {}", app.tr("Tấm", "Plate"), k), app.tr("Tấm 1 = tấm bên trái bản đồ", "Plate 1 = leftmost plate on the map"))
-                    };
-                    if ui.checkbox(&mut on, text).on_hover_text(format!("{} {} — {}", fmt_int(n as i64, vi), app.tr("lỗi", "defects"), tip)).changed() {
-                        app.f.lane_on.insert(k, on);
-                        app.f.dirty = true;
-                    }
-                }
-            });
-        }
-        ui.add_space(6.0);
+        ui.add_space(10.0);
         // ---- time
-        ui.label(RichText::new(app.tr("Thời gian (HH:MM)", "Time (HH:MM)")).small().strong());
+        theme::section(ui, app.tr("Thời gian (HH:MM)", "Time (HH:MM)"));
         ui.horizontal(|ui| {
             for (k, tip) in [(0, app.tr("Giờ bắt đầu, 24h (ví dụ 13:30)", "Start time, 24h (e.g. 13:30)")), (1, app.tr("Giờ kết thúc, 24h (ví dụ 17:00 = đến đúng 17:00:00)", "End time, 24h (e.g. 17:00 = up to 17:00:00 exactly)"))] {
                 let s = if k == 0 { &mut app.f.t1 } else { &mut app.f.t2 };
@@ -406,7 +374,7 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
         );
         ui.add_space(6.0);
         // ---- knives
-        ui.label(RichText::new(app.tr("Hiển thị trên bản đồ", "Show on map")).small().strong());
+        theme::section(ui, app.tr("Hiển thị trên bản đồ", "Show on map"));
         let mut ch = false;
         ui.horizontal(|ui| {
             ch |= ui.checkbox(&mut app.m.kn_len, "").changed();

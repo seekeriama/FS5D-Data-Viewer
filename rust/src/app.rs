@@ -167,7 +167,6 @@ pub struct App {
     pub d: Option<Arc<Defects>>,
     pub k: Option<Arc<Knives>>,
     pub summary: Vec<TableInfo>,
-    pub mysql: String,
     pub f: Filter,
     pub m: MapState,
     pub symbols: HashMap<String, String>,
@@ -223,6 +222,7 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext, start: Option<PathBuf>) -> App {
         crate::setup_fonts(&cc.egui_ctx);
+        crate::theme::install(&cc.egui_ctx);
         let st = Settings::load();
         let ctx = cc.egui_ctx.clone();
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::new(move || ctx.request_repaint());
@@ -254,7 +254,6 @@ impl App {
             d: None,
             k: None,
             summary: vec![],
-            mysql: String::new(),
             f: Filter::default(),
             m: MapState {
                 view: View { x0: -2100.0, x1: 2100.0, y0: 0.0, y1: 1.0 },
@@ -530,11 +529,10 @@ impl App {
         self.opening = Some((gen, name));
         self.load_err = None;
         self.spawn(
-            move || -> Result<(Arc<Period>, Vec<TableInfo>, String), String> {
+            move || -> Result<(Arc<Period>, Vec<TableInfo>), String> {
                 let p = Period::open(&f)?;
                 let summary = p.summary();
-                let mysql = p.mysql_version();
-                Ok((p, summary, mysql))
+                Ok((p, summary))
             },
             move |app, _ctx, r| {
                 if app.open_gen != gen {
@@ -542,7 +540,7 @@ impl App {
                 }
                 app.opening = None;
                 match r {
-                    Ok((p, summary, mysql)) => app.finish_open(p, summary, mysql),
+                    Ok((p, summary)) => app.finish_open(p, summary),
                     Err(e) => {
                         app.load_err = Some(e);
                         if app.period.is_none() {
@@ -554,7 +552,7 @@ impl App {
         );
     }
 
-    fn finish_open(&mut self, p: Arc<Period>, summary: Vec<TableInfo>, mysql: String) {
+    fn finish_open(&mut self, p: Arc<Period>, summary: Vec<TableInfo>) {
         self.load_err = None;
         // remember it; a period outside the data folder makes its parent the data folder
         let mut rec = self.st.str_list("recent");
@@ -598,7 +596,6 @@ impl App {
         self.stats.reset();
         self.cut.reset();
         self.summary = summary;
-        self.mysql = mysql;
         let r = self.repaint.clone();
         p.start_load(move || r());
         self.period = Some(p);
@@ -779,7 +776,6 @@ impl App {
                 ui.spinner().on_hover_text(self.tr("Đang tìm các period trong thư mục dữ liệu…", "Looking for periods in the data folder…"));
             }
             if let Some(d) = self.d.clone() {
-                let vi = self.vi;
                 let chip = |ui: &mut egui::Ui, k: &str, v: String| {
                     egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                         ui.label(RichText::new(k).weak().small());
@@ -790,16 +786,6 @@ impl App {
                 let dt = |t: f64| format!("{} {}", crate::util::date_dmy(t), crate::util::clock(t, true));
                 chip(ui, self.tr("Bắt đầu", "Start"), dt(d.t0));
                 chip(ui, self.tr("Kết thúc", "End"), dt(d.t0 + d.tmax as f64));
-                chip(ui, self.tr("Chiều dài", "Length"), format!("{} km", crate::util::fmt_num(d.ymax as f64 / 1000.0, 2, vi)));
-                chip(ui, self.tr("Tổng lỗi", "Total defects"), crate::util::fmt_int(d.n as i64, vi));
-                chip(ui, "MySQL", self.mysql.clone());
-                let ph = data::pack_hours(&self.image_roots());
-                if !ph.is_empty() {
-                    let n = crate::packexp::hours_of(d.t0, d.t0 + d.tmax as f64).len();
-                    let list = if ph.len() <= 4 { ph.join(" ") } else { format!("{} … {}", ph[0], ph[ph.len() - 1]) };
-                    chip(ui, self.tr("Ảnh (pack)", "Images (pack)"), format!("{} ({}/{} {})", list, ph.len(), n, self.tr("giờ", "h")))
-                        .on_hover_text(ph.join(", "));
-                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button(self.tr("Trợ giúp", "Help"), |ui| {

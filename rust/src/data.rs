@@ -249,15 +249,6 @@ impl Period {
             .collect()
     }
 
-    pub fn mysql_version(&self) -> String {
-        self.table("defect")
-            .map(|t| {
-                let v = t.mysql_version;
-                format!("{}.{}.{}", v / 10000, v / 100 % 100, v % 100)
-            })
-            .unwrap_or_default()
-    }
-
     pub fn load_state(&self) -> (LoadState, Option<String>) {
         self.state.lock().unwrap().clone()
     }
@@ -971,25 +962,4 @@ pub fn image_roots(configured: &[String], period: Option<&Path>) -> Vec<PathBuf>
     }
     *CACHE.lock().unwrap() = Some((configured.to_vec(), key_p, std::time::Instant::now(), out.clone()));
     out
-}
-
-/// Hours with an image pack ("05h", ...) among the image folders.
-pub fn pack_hours(roots: &[PathBuf]) -> Vec<String> {
-    let mut v: Vec<(String, String)> = roots
-        .iter()
-        .filter(|r| crate::pack::is_pack_name(r))
-        .filter_map(|r| {
-            let s = crate::pack::stem(r);
-            let k = s.rfind('_')?;
-            let h = &s[k + 1..];
-            (h.len() == 3 && h.ends_with('h') && h[..2].bytes().all(|b| b.is_ascii_digit())).then(|| {
-                // sort key = date + hour, shown as the hour only
-                let d = s[..k].rsplit(['_', '.']).next().unwrap_or("").to_string();
-                (d, h.to_string())
-            })
-        })
-        .collect();
-    v.sort();
-    v.dedup();
-    v.into_iter().map(|x| x.1).collect()
 }
