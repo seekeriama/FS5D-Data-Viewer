@@ -20,6 +20,8 @@ pub enum AiShow {
     /// probability above the threshold of the suggested type
     Suggested,
     Uncertain,
+    /// uncertain, with this type as the best guess
+    UncertainType(String),
     NotRun,
     /// the image could not be read or has no 6 channels
     Failed,
@@ -84,6 +86,7 @@ impl AiUi {
             AiShow::All => true,
             AiShow::Suggested => p.map(|p| p.accepted).unwrap_or(false),
             AiShow::Uncertain => p.map(|p| !p.accepted).unwrap_or(false),
+            AiShow::UncertainType(t) => p.map(|p| !p.accepted && self.type_of(p) == *t).unwrap_or(false),
             AiShow::NotRun => p.is_none() && !failed,
             AiShow::Failed => failed,
             AiShow::Type(t) => p.map(|p| p.accepted && self.type_of(p) == *t).unwrap_or(false),
@@ -355,6 +358,9 @@ mod tests {
         assert!(a.pass(&AiShow::Type(String::new()), Some(&sure), false, None));
         assert!(!a.pass(&AiShow::Type(String::new()), Some(&unsure), false, None), "uncertain ones are not counted");
         assert!(!a.pass(&AiShow::Type("Void".into()), Some(&sure), false, None) && !a.pass(&AiShow::Type("Void".into()), None, false, None));
+        let ut = AiShow::UncertainType(String::new());
+        assert!(a.pass(&ut, Some(&unsure), false, None) && !a.pass(&ut, Some(&sure), false, None) && !a.pass(&ut, None, false, None));
+        assert!(!a.pass(&AiShow::UncertainType("Void".into()), Some(&unsure), false, None));
         let d = AiShow::Disagree;
         assert!(!a.pass(&d, Some(&sure), false, None), "not in the library: no disagreement");
         assert!(a.pass(&d, Some(&sure), false, Some("Void")), "type \"\" differs from Void");
