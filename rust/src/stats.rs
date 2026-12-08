@@ -628,7 +628,7 @@ fn body(app: &mut App, d: std::sync::Arc<crate::data::Defects>, ui: &mut egui::U
             };
             ui.label(RichText::new(how).weak().small());
             if !c.area_note.is_empty() {
-                ui.colored_label(Color32::from_rgb(0xd0, 0x80, 0x20), &c.area_note);
+                ui.colored_label(crate::app::WARN_C, &c.area_note);
             }
         }
         ui.add_space(4.0);
