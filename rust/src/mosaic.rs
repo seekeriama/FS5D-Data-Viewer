@@ -377,6 +377,7 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
                 AiShow::All => crate::app::tr(vi, "Tất cả", "All").to_string(),
                 AiShow::Suggested => crate::app::tr(vi, "Chắc chắn (trên ngưỡng)", "Suggested (above threshold)").to_string(),
                 AiShow::Uncertain => crate::app::tr(vi, "Chưa chắc", "Uncertain").to_string(),
+                AiShow::UncertainType(t) => format!("{} {}", crate::app::tr(vi, "Chưa chắc", "Uncertain"), t),
                 AiShow::NotRun => crate::app::tr(vi, "Chưa chạy", "Not run yet").to_string(),
                 AiShow::Failed => crate::app::tr(vi, "Không có ảnh dùng được", "No usable image").to_string(),
                 AiShow::Type(t) => format!("{} {}", crate::app::tr(vi, "Gợi ý", "Suggests"), t),
@@ -384,7 +385,7 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
             };
             let classes = app.ai.model.as_ref().map(|m| m.classes.clone()).unwrap_or_default();
             let mut a = app.mos.ai_show.clone();
-            egui::ComboBox::from_id_salt("maishow").selected_text(txt(&a)).width(190.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("maishow").selected_text(txt(&a)).width(190.0).height(500.0).show_ui(ui, |ui| {
                 for o in [AiShow::All, AiShow::Suggested, AiShow::Uncertain, AiShow::NotRun, AiShow::Failed] {
                     let t = txt(&o);
                     ui.selectable_value(&mut a, o, t);
@@ -392,6 +393,12 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
                 ui.separator();
                 for c in &classes {
                     let o = AiShow::Type(c.clone());
+                    let t = txt(&o);
+                    ui.selectable_value(&mut a, o, t);
+                }
+                ui.separator();
+                for c in &classes {
+                    let o = AiShow::UncertainType(c.clone());
                     let t = txt(&o);
                     ui.selectable_value(&mut a, o, t);
                 }
