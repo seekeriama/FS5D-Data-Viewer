@@ -32,6 +32,7 @@ mod stats;
 mod symbols;
 mod tables;
 mod tc;
+mod theme;
 mod util;
 mod xlsx_read;
 
@@ -52,6 +53,18 @@ pub fn setup_fonts(ctx: &egui::Context) {
             break;
         }
     }
+    // semibold headings; without such a font file the family is the normal one
+    let mut semibold = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    let cands: &[&str] = if cfg!(windows) {
+        &["C:\\Windows\\Fonts\\seguisb.ttf", "C:\\Windows\\Fonts\\tahomabd.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"]
+    } else {
+        &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"]
+    };
+    if let Some(b) = cands.iter().find_map(|c| std::fs::read(c).ok()) {
+        fonts.font_data.insert("ui-semibold".into(), std::sync::Arc::new(egui::FontData::from_owned(b)));
+        semibold.insert(0, "ui-semibold".into());
+    }
+    fonts.families.insert(egui::FontFamily::Name(theme::SEMIBOLD.into()), semibold);
     ctx.set_fonts(fonts);
 }
 

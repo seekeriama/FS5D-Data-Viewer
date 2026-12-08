@@ -416,6 +416,7 @@ enum Offsets {
 pub struct Table {
     pub name: String,
     pub columns: Vec<Column>,
+    #[allow(dead_code)] // from the .frm header, not shown at present
     pub mysql_version: u32,
     pub reclength: usize,
     pub myi: Myi,
