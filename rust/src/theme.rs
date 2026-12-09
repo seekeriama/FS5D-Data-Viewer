@@ -138,15 +138,22 @@ pub fn chip(ui: &mut egui::Ui, on: bool, text: &str, color: Option<Color32>) -> 
         (v.panel_fill, v.widgets.noninteractive.bg_stroke.color, v.weak_text_color())
     };
     // the spaces leave room for the square
-    let text = if color.is_some() { format!("     {text}") } else { text.to_string() };
+    let text = if color.is_some() { format!("    {text}") } else { text.to_string() };
     let button = egui::Button::new(egui::RichText::new(text).color(ink))
         .fill(fill)
         .stroke(Stroke::new(1.0_f32, edge))
-        .min_size(egui::vec2(32.0, 26.0));
+        // one width for all colour chips, narrow enough for five in a row (6 … 10)
+        .min_size(egui::vec2(if color.is_some() { 38.0 } else { 32.0 }, 26.0));
+    // not in a child ui: the chip must still wrap with the row
+    let padding = ui.spacing().button_padding;
+    if color.is_some() {
+        ui.spacing_mut().button_padding.x = 4.0;
+    }
     let response = ui.add(button);
+    ui.spacing_mut().button_padding = padding;
     if let Some(c) = color {
-        let at = egui::pos2(response.rect.left() + 12.0, response.rect.center().y);
-        ui.painter().rect_filled(egui::Rect::from_center_size(at, egui::vec2(10.0, 10.0)), 2.0, c);
+        let at = egui::pos2(response.rect.left() + 9.0, response.rect.center().y);
+        ui.painter().rect_filled(egui::Rect::from_center_size(at, egui::vec2(9.0, 9.0)), 2.0, c);
     }
     response
 }
