@@ -1128,7 +1128,7 @@ fn edit_bar(app: &mut App, ui: &mut egui::Ui, e: &mut EditAct) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(format!("{n} selected")).strong());
         ui.add_enabled_ui(n > 0 && !busy, |ui| {
-            ui.menu_button("Set target type ▾", |ui| {
+            ui.menu_button("Set target type ⏷", |ui| {
                 for (k, t) in types.iter().enumerate() {
                     let key = crate::libtab::TYPE_KEYS.get(k).map(|x| format!("   ({})", x.1)).unwrap_or_default();
                     if ui.button(format!("{t}{key}")).clicked() {

@@ -674,13 +674,13 @@ fn map_toolbar(app: &mut App, ui: &mut egui::Ui) {
             app.st.set("sym_r", json!(app.m.sym_r));
         }
         ui.separator();
-        if ui.selectable_label(app.m.zoom_mode, app.tr("⬚ Zoom vùng", "⬚ Box zoom")).on_hover_text(app.tr("Kéo chuột trái để khoanh vùng cần phóng to", "Drag with the left mouse button to box-zoom into an area")).clicked() {
+        if ui.selectable_label(app.m.zoom_mode, app.tr("🔍 Phóng to", "🔍 Zoom")).on_hover_text(app.tr("Kéo chuột trái để khoanh vùng cần phóng to", "Drag with the left mouse button to box-zoom into an area")).clicked() {
             app.m.zoom_mode = true;
         }
         if ui.selectable_label(!app.m.zoom_mode, app.tr("✋ Kéo", "✋ Pan")).on_hover_text(app.tr("Kéo chuột trái để di chuyển bản đồ (chuột phải luôn kéo được)", "Drag with the left mouse button to pan (the right button always pans)")).clicked() {
             app.m.zoom_mode = false;
         }
-        if ui.button(app.tr("↶ Lùi", "↶ Back")).on_hover_text(app.tr("Quay lại vùng xem trước", "Back to the previous view")).clicked() {
+        if ui.button(app.tr("↺ Quay lại", "↺ Back")).on_hover_text(app.tr("Quay lại vùng xem trước", "Back to the previous view")).clicked() {
             if let Some(v) = app.m.hist.pop() {
                 app.m.view = v;
             }
@@ -1303,7 +1303,7 @@ fn defect_list(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let vi = app.vi;
     ui.horizontal(|ui| {
         ui.strong(app.tr("Danh sách lỗi trong vùng xem", "Defects list"));
-        let lab = if app.dl_min { app.tr("▴ Mở rộng", "▴ Expand") } else { app.tr("▾ Thu nhỏ", "▾ Collapse") };
+        let lab = if app.dl_min { app.tr("⏶ Mở rộng", "⏶ Expand") } else { app.tr("⏷ Thu nhỏ", "⏷ Collapse") };
         if ui.small_button(lab).on_hover_text(app.tr("Thu nhỏ / mở rộng danh sách để bản đồ rộng hơn", "Collapse / expand the list to give the map more room")).clicked() {
             app.dl_min = !app.dl_min;
             app.st.set("dlmin", json!(app.dl_min));

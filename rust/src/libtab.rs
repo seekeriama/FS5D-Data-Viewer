@@ -1173,7 +1173,7 @@ fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             });
         });
         let can_undo = app.lib.lib.as_ref().map(|l| !l.undo.is_empty()).unwrap_or(false);
-        if ui.add_enabled(can_undo, egui::Button::new("↶ Undo drop")).on_hover_text("Ctrl+Z").clicked() {
+        if ui.add_enabled(can_undo, egui::Button::new("↺ Undo drop")).on_hover_text("Ctrl+Z").clicked() {
             undo(app);
         }
         if ui.add_enabled(has && !app.lib.sel.is_empty(), egui::Button::new("🗑 Remove")).on_hover_text("Remove the selected defects from the library (Delete key)").clicked() {
