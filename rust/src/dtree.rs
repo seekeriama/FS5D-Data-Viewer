@@ -161,20 +161,23 @@ pub fn log_worth(g2: f64, df: f64) -> f64 {
     }
 }
 
-/// A round cut value between lo and hi (exclusive).
-pub fn nice_cut(lo: f64, hi: f64) -> f64 {
-    for d in 0..=6 {
+/// Most decimals the 5D scanner recipe accepts in a rule bound.
+pub const DECIMALS: i32 = 3;
+
+/// A round cut value between lo and hi (exclusive) with at most DECIMALS decimals; None if there is none.
+pub fn nice_cut(lo: f64, hi: f64) -> Option<f64> {
+    for d in 0..=DECIMALS {
         let m = 10f64.powi(d);
         let r = ((lo + hi) / 2.0 * m).round() / m;
         if r > lo && r < hi {
-            return r;
+            return Some(r);
         }
         let r = (lo * m + 1e-9).ceil() / m;
         if r > lo && r < hi {
-            return r;
+            return Some(r);
         }
     }
-    (lo + hi) / 2.0
+    None
 }
 
 impl Tree {
@@ -289,7 +292,7 @@ impl Tree {
                     continue;
                 }
                 let v = col[i];
-                if nl >= min && big_n - nl >= min && v != pv {
+                if nl >= min && big_n - nl >= min && v != pv && nice_cut(pv, v).is_some() {
                     let nr = (big_n - nl) as f64;
                     let mut s = 0.0;
                     for c in 0..kk {
@@ -316,7 +319,7 @@ impl Tree {
         }
         for c in out.iter_mut() {
             c.lw = log_worth(c.g, df);
-            c.t = nice_cut(c.lo, c.hi);
+            c.t = nice_cut(c.lo, c.hi).unwrap();
         }
         out
     }
@@ -533,8 +536,11 @@ mod tests {
         // chi-square 3.841 with 1 df -> p = 0.05 -> LogWorth 1.301
         assert!((log_worth(3.841459, 1.0) - 1.30103).abs() < 1e-3);
         assert!((log_worth(20.0, 3.0) - 3.770).abs() < 0.01);
-        assert_eq!(nice_cut(1.234, 1.9), 1.6);
-        assert_eq!(nice_cut(2.0, 3.0), 2.5);
+        assert_eq!(nice_cut(1.234, 1.9), Some(1.6));
+        assert_eq!(nice_cut(2.0, 3.0), Some(2.5));
+        assert_eq!(nice_cut(0.12341, 0.12349), None); // no 3-decimal cut in between
+        assert_eq!(nice_cut(0.1231, 0.1239), None);
+        assert_eq!(nice_cut(0.1231, 0.1241), Some(0.124));
     }
 
     /// Compare with the ISRA Toolkit's JavaScript on the same data: DTREE_CMP=<cmp.json> cargo test dtree
