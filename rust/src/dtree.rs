@@ -1,11 +1,14 @@
 //! Decision tree (CART grown by G², ranked by LogWorth, like JMP Partition): a port of the ISRA Toolkit's
 //! Decision Tree so the same data gives the same tree.
 
-/// One split condition on the path to a node: feature k, value < t (left) or >= t (right).
+/// One split condition on the path to a node: feature k, value < t (left) or value > t (right).
+/// Both are strict, like the FS5D scanner's Less than / Greater than tests; no row is ever equal to t
+/// (see `nice_cut`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cond {
     pub k: usize,
-    pub ge: bool,
+    /// true = right branch (value > t)
+    pub gt: bool,
     pub t: f64,
 }
 
@@ -165,15 +168,21 @@ pub fn log_worth(g2: f64, df: f64) -> f64 {
 pub const DECIMALS: i32 = 3;
 
 /// A round cut value between lo and hi (exclusive) with at most DECIMALS decimals; None if there is none.
+/// A cut strictly between two neighbouring values, also after rounding to f32 (the scanner compares
+/// Singles), so no row equals the cut: left = value < cut, right = value > cut, as on the FS5D.
+fn cut_ok(r: f64, lo: f64, hi: f64) -> bool {
+    r > lo && r < hi && (r as f32) > (lo as f32) && (r as f32) < (hi as f32)
+}
+
 pub fn nice_cut(lo: f64, hi: f64) -> Option<f64> {
     for d in 0..=DECIMALS {
         let m = 10f64.powi(d);
         let r = ((lo + hi) / 2.0 * m).round() / m;
-        if r > lo && r < hi {
+        if cut_ok(r, lo, hi) {
             return Some(r);
         }
         let r = (lo * m + 1e-9).ceil() / m;
-        if r > lo && r < hi {
+        if cut_ok(r, lo, hi) {
             return Some(r);
         }
     }
@@ -359,6 +368,7 @@ impl Tree {
         let mut lx = vec![];
         let mut rx = vec![];
         for &i in &self.nodes[nd].idx {
+            // never equal to c.t (see nice_cut), so the right side is value > c.t
             if self.x(c.k, i as usize) < c.t {
                 lx.push(i);
             } else {
@@ -367,8 +377,8 @@ impl Tree {
         }
         let depth = self.nodes[nd].depth;
         self.nodes[nd].split = Some(Split { k: c.k, t: c.t, g: c.g, lw: c.lw });
-        let a = self.node(lx, Some(nd), depth + 1, Some(Cond { k: c.k, ge: false, t: c.t }));
-        let b = self.node(rx, Some(nd), depth + 1, Some(Cond { k: c.k, ge: true, t: c.t }));
+        let a = self.node(lx, Some(nd), depth + 1, Some(Cond { k: c.k, gt: false, t: c.t }));
+        let b = self.node(rx, Some(nd), depth + 1, Some(Cond { k: c.k, gt: true, t: c.t }));
         self.nodes[nd].kids = Some([a, b]);
     }
 
@@ -464,7 +474,8 @@ impl Tree {
     }
 }
 
-/// One rule item of a leaf: feature k, test "2" (>= lo), "-2" (<= hi) or "4" (lo..hi).
+/// One rule item of a leaf: feature k, test "2" Greater than (value > lo) or "-2" Less than (value < hi).
+/// `recipe::rule_el` can also write "4" In Range (lo <= value <= hi), but leaf rules do not use it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleItem {
     pub k: usize,
@@ -473,7 +484,8 @@ pub struct RuleItem {
     pub hi: f64,
 }
 
-/// The path of a leaf as recipe rule items (same feature merged into one bound or a range).
+/// The path of a leaf as recipe rule items: per feature one lower and/or one upper strict bound. A feature
+/// bounded on both sides gives two items ("2" and "-2"), not In Range, because In Range includes its limits.
 pub fn leaf_rule(t: &Tree, lf: usize) -> Vec<RuleItem> {
     let mut m: Vec<(usize, Option<f64>, Option<f64>)> = vec![];
     for c in t.path(lf) {
@@ -485,20 +497,22 @@ pub fn leaf_rule(t: &Tree, lf: usize) -> Vec<RuleItem> {
             }
         };
         let e = &mut m[pos];
-        if c.ge {
+        if c.gt {
             e.1 = Some(e.1.map(|v| v.max(c.t)).unwrap_or(c.t));
         } else {
             e.2 = Some(e.2.map(|v| v.min(c.t)).unwrap_or(c.t));
         }
     }
-    m.into_iter()
-        .map(|(k, lo, hi)| match (lo, hi) {
-            (Some(lo), Some(hi)) => RuleItem { k, e: "4", lo, hi },
-            (Some(lo), None) => RuleItem { k, e: "2", lo, hi: 0.0 },
-            (None, Some(hi)) => RuleItem { k, e: "-2", lo: 0.0, hi },
-            _ => unreachable!(),
-        })
-        .collect()
+    let mut out = vec![];
+    for (k, lo, hi) in m {
+        if let Some(lo) = lo {
+            out.push(RuleItem { k, e: "2", lo, hi: 0.0 });
+        }
+        if let Some(hi) = hi {
+            out.push(RuleItem { k, e: "-2", lo: 0.0, hi });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -541,6 +555,31 @@ mod tests {
         assert_eq!(nice_cut(0.12341, 0.12349), None); // no 3-decimal cut in between
         assert_eq!(nice_cut(0.1231, 0.1239), None);
         assert_eq!(nice_cut(0.1231, 0.1241), Some(0.124));
+        // 0.123 rounds to the same f32 as a neighbour stored as an f32 -> not a strict cut on the scanner
+        assert_eq!(nice_cut(0.123f32 as f64, 0.1231), None);
+    }
+
+    #[test]
+    fn leaf_rule_is_strict() {
+        // class "a" has f0 in (2, 4), class "b" outside: the "a" leaf is bounded on both sides of f0
+        let mut rows = vec![];
+        for i in 0..60 {
+            let v = i as f64 * 0.1;
+            rows.push((if v > 2.0 && v < 4.0 { "a" } else { "b" }.to_string(), vec![v, 1.0 + (i % 2) as f64]));
+        }
+        let mut t = Tree::build(&rows, vec!["f0".into(), "f1".into()], &[], Opt::default()).unwrap();
+        while t.split_best().is_some() {}
+        let a = t.classes.iter().position(|c| c == "a").unwrap();
+        let lf = t.leaves().into_iter().find(|&l| t.predict(l) == a).unwrap();
+        let r = leaf_rule(&t, lf);
+        assert!(r.iter().all(|c| c.e == "2" || c.e == "-2"), "{r:?}");
+        let lo = r.iter().find(|c| c.k == 0 && c.e == "2").unwrap().lo;
+        let hi = r.iter().find(|c| c.k == 0 && c.e == "-2").unwrap().hi;
+        // every row of the leaf passes the strict tests, no row sits on a bound
+        for &i in &t.nodes[lf].idx {
+            let v = rows[i as usize].1[0];
+            assert!(v > lo && v < hi);
+        }
     }
 
     /// Compare with the ISRA Toolkit's JavaScript on the same data: DTREE_CMP=<cmp.json> cargo test dtree
