@@ -177,6 +177,21 @@ impl RowIndex {
     }
 }
 
+/// Open .MYD readers of a period, one per table, kept by one thread while it reads many defects. Opening the file
+/// and reading a fresh 64 KB window for every defect costs several network round trips when the period is on a
+/// share; a kept reader opens each table once and serves neighbouring rows from the window it already holds.
+#[derive(Default)]
+pub struct Readers(HashMap<String, crate::myisam::DataFile>);
+
+impl Readers {
+    fn get(&mut self, t: &Table) -> Result<&mut crate::myisam::DataFile, String> {
+        if !self.0.contains_key(&t.name) {
+            self.0.insert(t.name.clone(), t.reader()?);
+        }
+        self.0.get_mut(&t.name).ok_or_else(|| "reader".to_string())
+    }
+}
+
 pub struct Period {
     pub folder: PathBuf,
     pub name: String,
@@ -499,25 +514,35 @@ impl Period {
 
     /// Every column of one row: (name, value).
     pub fn row_dict(&self, table: &str, row: usize, blob_bytes: bool) -> Result<Vec<(String, Value)>, String> {
+        self.row_dict_in(&mut Readers::default(), table, row, blob_bytes)
+    }
+
+    /// `row_dict` with readers kept by the caller.
+    pub fn row_dict_in(&self, rds: &mut Readers, table: &str, row: usize, blob_bytes: bool) -> Result<Vec<(String, Value)>, String> {
         let t = self.table(table)?;
-        let mut rd = t.reader()?;
-        let r = t.row(&mut rd, row, blob_bytes, None)?;
+        let r = t.row(rds.get(&t)?, row, blob_bytes, None)?;
         Ok(t.columns.iter().map(|c| c.name.clone()).zip(r).collect())
     }
 
     pub fn defect_key(&self, row: usize) -> (String, i64) {
+        self.defect_key_in(&mut Readers::default(), row)
+    }
+
+    /// `defect_key` with readers kept by the caller.
+    pub fn defect_key_in(&self, rds: &mut Readers, row: usize) -> (String, i64) {
         let Ok(t) = self.table("defect") else { return (String::new(), 0) };
         let (Some(a), Some(b)) = (t.col_index("UUID"), t.col_index("DefectId")) else { return (String::new(), 0) };
-        let Ok(mut rd) = t.reader() else { return (String::new(), 0) };
-        match t.row(&mut rd, row, false, Some(&[a, b])) {
+        let Ok(rd) = rds.get(&t) else { return (String::new(), 0) };
+        match t.row(rd, row, false, Some(&[a, b])) {
             Ok(r) => (r[0].as_str().to_uppercase(), r[1].as_i64().unwrap_or(0)),
             Err(_) => (String::new(), 0),
         }
     }
 
-    pub fn defect_image_rows(&self, did: i64) -> Vec<Vec<(String, Value)>> {
+    /// The defectimage rows of a defect, with readers kept by the caller.
+    pub fn defect_image_rows_in(&self, rds: &mut Readers, did: i64) -> Vec<Vec<(String, Value)>> {
         let Some(ix) = self.index("defectimage", "DefectId") else { return vec![] };
-        ix.get(did).into_iter().filter_map(|j| self.row_dict("defectimage", j, false).ok()).collect()
+        ix.get(did).into_iter().filter_map(|j| self.row_dict_in(rds, "defectimage", j, false).ok()).collect()
     }
 
     /// Feature blocks of a defect (defectdata.FeatureSetData) + the F0..F19 columns.
@@ -754,7 +779,8 @@ impl Images {
         let v: Vec<String> = crate::pack::list_dir(d);
         let mut c = self.dir_cache.lock().unwrap();
         c.push((d.to_path_buf(), v.clone()));
-        if c.len() > 16 {
+        // one folder per minute of images: several workers read neighbouring minutes at the same time
+        if c.len() > 64 {
             c.remove(0);
         }
         v
@@ -790,17 +816,23 @@ impl Images {
         if url.is_empty() {
             return None;
         }
-        // the path on the scanner, then the same path below each root, dropping leading folders
-        let p = PathBuf::from(url);
-        if crate::pack::is_file(&p) {
-            return Some(p);
-        }
         let low = url.replace('/', "\\");
         let rel = match low.to_lowercase().find("defectimages\\") {
             Some(k) => low[k + "defectimages\\".len()..].to_string(),
             None => low.split_once(":\\").map(|x| x.1.to_string()).unwrap_or(low.clone()),
         };
         let parts: Vec<&str> = rel.split('\\').filter(|x| !x.is_empty()).collect();
+        let base = parts.last().map(|s| s.to_lowercase()).unwrap_or_default();
+        // first the folder index (names with the defect GUID): no file system call when the folder listing is
+        // cached. Each "does this file exist" check below is a few network round trips on a share.
+        if let Some(f) = self.find_in_index(&base, roots, repaint) {
+            return Some(f);
+        }
+        // the path on the scanner, then the same path below each root, dropping leading folders
+        let p = PathBuf::from(url);
+        if crate::pack::is_file(&p) {
+            return Some(p);
+        }
         for r in roots {
             for s in 0..parts.len() {
                 let mut c = r.clone();
@@ -812,8 +844,15 @@ impl Images {
                 }
             }
         }
-        let base = parts.last().map(|s| s.to_lowercase()).unwrap_or_default();
-        if let Some(g) = find_guid(&base) {
+        None
+    }
+
+    /// A file name looked up in the folder indexes of the roots (GUID names by their GUID, others by name).
+    fn find_in_index(self: &Arc<Self>, base: &str, roots: &[PathBuf], repaint: &Arc<dyn Fn() + Send + Sync>) -> Option<PathBuf> {
+        if base.is_empty() {
+            return None;
+        }
+        if let Some(g) = find_guid(base) {
             let g = g.to_string();
             for r in roots {
                 let Some(idx) = self.ensure(r, repaint.clone()) else { continue };
@@ -829,7 +868,7 @@ impl Images {
         } else {
             for r in roots {
                 let Some(idx) = self.ensure(r, repaint.clone()) else { continue };
-                if let Some(&k) = idx.names.get(&base) {
+                if let Some(&k) = idx.names.get(base) {
                     let d = &idx.dirs[k as usize];
                     for f in self.list_dir(d) {
                         if f.to_lowercase() == base {
@@ -868,7 +907,12 @@ pub fn load_bin_file(path: &Path) -> Result<DefectImages, String> {
 
 /// .bin found by the defect UUID, else the .bmp files of the defectimage rows.
 pub fn load_defect_images(p: &Period, images: &Arc<Images>, roots: &[PathBuf], row: usize, repaint: &Arc<dyn Fn() + Send + Sync>) -> DefectImages {
-    let (uid, did) = p.defect_key(row);
+    load_defect_images_in(p, &mut Readers::default(), images, roots, row, repaint)
+}
+
+/// `load_defect_images` with database readers kept by the caller (a thread reading many defects).
+pub fn load_defect_images_in(p: &Period, rds: &mut Readers, images: &Arc<Images>, roots: &[PathBuf], row: usize, repaint: &Arc<dyn Fn() + Send + Sync>) -> DefectImages {
+    let (uid, did) = p.defect_key_in(rds, row);
     let found = images.find_by_guid(&uid, roots, repaint);
     if let Some(f) = &found {
         if f.extension().map(|e| e.eq_ignore_ascii_case("bin")).unwrap_or(false) {
@@ -877,7 +921,7 @@ pub fn load_defect_images(p: &Period, images: &Arc<Images>, roots: &[PathBuf], r
             }
         }
     }
-    let rows = p.defect_image_rows(did);
+    let rows = p.defect_image_rows_in(rds, did);
     let mut chans = vec![];
     let mut paths = vec![];
     for ir in &rows {
