@@ -581,7 +581,7 @@ fn fs_hex(app: &App) -> Option<String> {
 }
 
 fn cond_text(t: &Tree, c: &dtree::Cond) -> String {
-    format!("{} {} {}", t.names[c.k], if c.ge { "≥" } else { "<" }, fmt(c.t))
+    format!("{} {} {}", t.names[c.k], if c.gt { ">" } else { "<" }, fmt(c.t))
 }
 
 // ---------------------------------------------------------------- tab
@@ -1179,8 +1179,8 @@ fn rule_text(t: &Tree, rule: &[dtree::RuleItem], fm: &BTreeMap<usize, i64>) -> S
             let nm = format!("{} {}", fk(fm, c.k).map(|f| format!("F{f}")).unwrap_or_else(|| "F?".into()), t.names[c.k]);
             match c.e {
                 "4" => format!("{} ≤ {} ≤ {}", fmt(c.lo), nm, fmt(c.hi)),
-                "2" => format!("{} ≥ {}", nm, fmt(c.lo)),
-                _ => format!("{} ≤ {}", nm, fmt(c.hi)),
+                "2" => format!("{} > {}", nm, fmt(c.lo)),
+                _ => format!("{} < {}", nm, fmt(c.hi)),
             }
         })
         .collect::<Vec<_>>()
