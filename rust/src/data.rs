@@ -177,6 +177,21 @@ impl RowIndex {
     }
 }
 
+/// Open .MYD readers of a period, one per table, kept by one thread while it reads many defects. Opening the file
+/// and reading a fresh 64 KB window for every defect costs several network round trips when the period is on a
+/// share; a kept reader opens each table once and serves neighbouring rows from the window it already holds.
+#[derive(Default)]
+pub struct Readers(HashMap<String, crate::myisam::DataFile>);
+
+impl Readers {
+    fn get(&mut self, t: &Table) -> Result<&mut crate::myisam::DataFile, String> {
+        if !self.0.contains_key(&t.name) {
+            self.0.insert(t.name.clone(), t.reader()?);
+        }
+        self.0.get_mut(&t.name).ok_or_else(|| "reader".to_string())
+    }
+}
+
 pub struct Period {
     pub folder: PathBuf,
     pub name: String,
@@ -499,25 +514,35 @@ impl Period {
 
     /// Every column of one row: (name, value).
     pub fn row_dict(&self, table: &str, row: usize, blob_bytes: bool) -> Result<Vec<(String, Value)>, String> {
+        self.row_dict_in(&mut Readers::default(), table, row, blob_bytes)
+    }
+
+    /// `row_dict` with readers kept by the caller.
+    pub fn row_dict_in(&self, rds: &mut Readers, table: &str, row: usize, blob_bytes: bool) -> Result<Vec<(String, Value)>, String> {
         let t = self.table(table)?;
-        let mut rd = t.reader()?;
-        let r = t.row(&mut rd, row, blob_bytes, None)?;
+        let r = t.row(rds.get(&t)?, row, blob_bytes, None)?;
         Ok(t.columns.iter().map(|c| c.name.clone()).zip(r).collect())
     }
 
     pub fn defect_key(&self, row: usize) -> (String, i64) {
+        self.defect_key_in(&mut Readers::default(), row)
+    }
+
+    /// `defect_key` with readers kept by the caller.
+    pub fn defect_key_in(&self, rds: &mut Readers, row: usize) -> (String, i64) {
         let Ok(t) = self.table("defect") else { return (String::new(), 0) };
         let (Some(a), Some(b)) = (t.col_index("UUID"), t.col_index("DefectId")) else { return (String::new(), 0) };
-        let Ok(mut rd) = t.reader() else { return (String::new(), 0) };
-        match t.row(&mut rd, row, false, Some(&[a, b])) {
+        let Ok(rd) = rds.get(&t) else { return (String::new(), 0) };
+        match t.row(rd, row, false, Some(&[a, b])) {
             Ok(r) => (r[0].as_str().to_uppercase(), r[1].as_i64().unwrap_or(0)),
             Err(_) => (String::new(), 0),
         }
     }
 
-    pub fn defect_image_rows(&self, did: i64) -> Vec<Vec<(String, Value)>> {
+    /// The defectimage rows of a defect, with readers kept by the caller.
+    pub fn defect_image_rows_in(&self, rds: &mut Readers, did: i64) -> Vec<Vec<(String, Value)>> {
         let Some(ix) = self.index("defectimage", "DefectId") else { return vec![] };
-        ix.get(did).into_iter().filter_map(|j| self.row_dict("defectimage", j, false).ok()).collect()
+        ix.get(did).into_iter().filter_map(|j| self.row_dict_in(rds, "defectimage", j, false).ok()).collect()
     }
 
     /// Feature blocks of a defect (defectdata.FeatureSetData) + the F0..F19 columns.
@@ -744,6 +769,21 @@ impl Images {
         roots.iter().any(|r| matches!(m.get(r), Some(None)))
     }
 
+    /// The listing of a folder when it is already in the cache (no file system call).
+    fn cached_list(&self, d: &Path) -> Option<Vec<String>> {
+        self.dir_cache.lock().unwrap().iter().find(|(p, _)| p == d).map(|(_, v)| v.clone())
+    }
+
+    /// Can there be a .bin file of this defect? False only when every root is indexed and none has a .bin with
+    /// this GUID (then its folder need not be listed).
+    pub fn maybe_bin(self: &Arc<Self>, g: &str, roots: &[PathBuf], repaint: &Arc<dyn Fn() + Send + Sync>) -> bool {
+        let Some(key) = guid_key(g) else { return false };
+        roots.iter().any(|r| match self.ensure(r, repaint.clone()) {
+            Some(idx) => idx.guids.get(&key).map(|v| v % 2 == 1).unwrap_or(false),
+            None => true,
+        })
+    }
+
     fn list_dir(&self, d: &Path) -> Vec<String> {
         {
             let c = self.dir_cache.lock().unwrap();
@@ -754,7 +794,8 @@ impl Images {
         let v: Vec<String> = crate::pack::list_dir(d);
         let mut c = self.dir_cache.lock().unwrap();
         c.push((d.to_path_buf(), v.clone()));
-        if c.len() > 16 {
+        // one folder per minute of images: several workers read neighbouring minutes at the same time
+        if c.len() > 64 {
             c.remove(0);
         }
         v
@@ -790,17 +831,24 @@ impl Images {
         if url.is_empty() {
             return None;
         }
-        // the path on the scanner, then the same path below each root, dropping leading folders
-        let p = PathBuf::from(url);
-        if crate::pack::is_file(&p) {
-            return Some(p);
-        }
         let low = url.replace('/', "\\");
         let rel = match low.to_lowercase().find("defectimages\\") {
             Some(k) => low[k + "defectimages\\".len()..].to_string(),
             None => low.split_once(":\\").map(|x| x.1.to_string()).unwrap_or(low.clone()),
         };
         let parts: Vec<&str> = rel.split('\\').filter(|x| !x.is_empty()).collect();
+        let name = parts.last().copied().unwrap_or_default();
+        let base = name.to_lowercase();
+        // first the folder index (names with the defect GUID): no file system call when the folder listing is
+        // cached. Each "does this file exist" check below is a few network round trips on a share.
+        if let Some(f) = self.find_in_index(name, &base, roots, repaint) {
+            return Some(f);
+        }
+        // the path on the scanner, then the same path below each root, dropping leading folders
+        let p = PathBuf::from(url);
+        if crate::pack::is_file(&p) {
+            return Some(p);
+        }
         for r in roots {
             for s in 0..parts.len() {
                 let mut c = r.clone();
@@ -812,24 +860,36 @@ impl Images {
                 }
             }
         }
-        let base = parts.last().map(|s| s.to_lowercase()).unwrap_or_default();
-        if let Some(g) = find_guid(&base) {
+        None
+    }
+
+    /// A file name (`name`, `base` = lower case) looked up in the folder indexes of the roots: GUID names by their
+    /// GUID, others by name.
+    fn find_in_index(self: &Arc<Self>, name: &str, base: &str, roots: &[PathBuf], repaint: &Arc<dyn Fn() + Send + Sync>) -> Option<PathBuf> {
+        if base.is_empty() {
+            return None;
+        }
+        if let Some(g) = find_guid(base) {
             let g = g.to_string();
             for r in roots {
                 let Some(idx) = self.ensure(r, repaint.clone()) else { continue };
                 if let Some(&v) = guid_key(&g).and_then(|k| idx.guids.get(&k)) {
                     let d = &idx.dirs[(v / 2) as usize];
-                    for f in self.list_dir(d) {
-                        if f.to_lowercase() == base {
+                    // the folder of the GUID is known: the file name of the URL is used as it is. Listing the folder
+                    // to check it (~800 files per minute) took most of the time of an AI run on a share.
+                    if let Some(listed) = self.cached_list(d) {
+                        if let Some(f) = listed.into_iter().find(|f| f.to_lowercase() == base) {
                             return Some(d.join(f));
                         }
+                        continue;
                     }
+                    return Some(d.join(name));
                 }
             }
         } else {
             for r in roots {
                 let Some(idx) = self.ensure(r, repaint.clone()) else { continue };
-                if let Some(&k) = idx.names.get(&base) {
+                if let Some(&k) = idx.names.get(base) {
                     let d = &idx.dirs[k as usize];
                     for f in self.list_dir(d) {
                         if f.to_lowercase() == base {
@@ -853,8 +913,26 @@ pub struct DefectImages {
     pub image_rows: Vec<Vec<(String, Value)>>,
 }
 
+/// Totals of the image files read by all threads: bytes, files, nanoseconds spent reading them (summed over the
+/// threads). A run takes the difference before / after to show where its time went.
+pub static IMG_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static IMG_FILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static IMG_NANOS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// `pack::read` that adds to the image read totals.
+fn read_counted(path: &Path) -> Result<Vec<u8>, String> {
+    let t0 = std::time::Instant::now();
+    let r = crate::pack::read(path);
+    IMG_NANOS.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    if let Ok(d) = &r {
+        IMG_BYTES.fetch_add(d.len() as u64, Ordering::Relaxed);
+        IMG_FILES.fetch_add(1, Ordering::Relaxed);
+    }
+    r
+}
+
 pub fn load_bin_file(path: &Path) -> Result<DefectImages, String> {
-    let data = crate::pack::read(path)?;
+    let data = read_counted(path)?;
     let b = defectbin::parse_bin(&data, true)?;
     Ok(DefectImages {
         source: Some("bin"),
@@ -868,25 +946,34 @@ pub fn load_bin_file(path: &Path) -> Result<DefectImages, String> {
 
 /// .bin found by the defect UUID, else the .bmp files of the defectimage rows.
 pub fn load_defect_images(p: &Period, images: &Arc<Images>, roots: &[PathBuf], row: usize, repaint: &Arc<dyn Fn() + Send + Sync>) -> DefectImages {
-    let (uid, did) = p.defect_key(row);
-    let found = images.find_by_guid(&uid, roots, repaint);
-    if let Some(f) = &found {
+    load_defect_images_in(p, &mut Readers::default(), images, roots, row, repaint)
+}
+
+/// `load_defect_images` with database readers kept by the caller (a thread reading many defects).
+pub fn load_defect_images_in(p: &Period, rds: &mut Readers, images: &Arc<Images>, roots: &[PathBuf], row: usize, repaint: &Arc<dyn Fn() + Send + Sync>) -> DefectImages {
+    let (uid, did) = p.defect_key_in(rds, row);
+    // listing the defect's image folder (~800 files per minute on the scanner) is slow on a share: only when the
+    // index says a .bin may be there; the .bmp fallback below is looked up only when the URL is not found
+    let mut found = if images.maybe_bin(&uid, roots, repaint) { Some(images.find_by_guid(&uid, roots, repaint)) } else { None };
+    if let Some(Some(f)) = &found {
         if f.extension().map(|e| e.eq_ignore_ascii_case("bin")).unwrap_or(false) {
             if let Ok(d) = load_bin_file(f) {
                 return d;
             }
         }
     }
-    let rows = p.defect_image_rows(did);
+    let rows = p.defect_image_rows_in(rds, did);
     let mut chans = vec![];
     let mut paths = vec![];
     for ir in &rows {
         let get = |k: &str| ir.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or(Value::Null);
         let path = images
             .find_image(get("URL").as_str(), roots, repaint)
-            .or_else(|| found.clone().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("bmp")).unwrap_or(false)));
+            .or_else(|| {
+                found.get_or_insert_with(|| images.find_by_guid(&uid, roots, repaint)).clone().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("bmp")).unwrap_or(false))
+            });
         let Some(path) = path else { continue };
-        let Ok(data) = crate::pack::read(&path) else { continue };
+        let Ok(data) = read_counted(&path) else { continue };
         let Ok(g) = defectbin::read_bmp(&data) else { continue };
         let sy = get("SizeY").as_i64().unwrap_or(0) as usize;
         let n = if sy > 0 && g.h % sy == 0 { g.h / sy } else { 1 };
@@ -962,4 +1049,35 @@ pub fn image_roots(configured: &[String], period: Option<&Path>) -> Vec<PathBuf>
     }
     *CACHE.lock().unwrap() = Some((configured.to_vec(), key_p, std::time::Instant::now(), out.clone()));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An image of an indexed GUID is found from its URL without listing its folder.
+    #[test]
+    fn find_image_uses_index_without_listing() {
+        let root = std::env::temp_dir().join(format!("fs5d_idx_test_{}", std::process::id())).join("DefectImages");
+        let d = root.join("2026").join("12").join("10").join("15").join("07");
+        std::fs::create_dir_all(&d).unwrap();
+        let name = "0A1B2C3D-0000-1111-2222-333344445555_1.bmp";
+        std::fs::write(d.join(name), b"x").unwrap();
+        let images = Arc::new(Images::new());
+        let rp: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        let roots = vec![root.clone()];
+        images.ensure(&root, rp.clone());
+        let t0 = std::time::Instant::now();
+        while images.building(&roots) && t0.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let url = format!("D:\\FS5D\\DefectImages\\2026\\12\\10\\15\\07\\{name}");
+        assert_eq!(images.find_image(&url, &roots, &rp), Some(d.join(name)));
+        assert!(images.dir_cache.lock().unwrap().is_empty(), "the folder was listed");
+        assert!(!images.maybe_bin("0A1B2C3D-0000-1111-2222-333344445555", &roots, &rp), "no .bin indexed");
+        // the fallback by GUID still finds the .bmp (this one lists the folder)
+        assert_eq!(images.find_by_guid("0A1B2C3D-0000-1111-2222-333344445555", &roots, &rp), Some(d.join(name)));
+        crate::idxcache::remove(&root);
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
+    }
 }

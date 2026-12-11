@@ -204,7 +204,10 @@ pub fn run_rows(app: &mut App, keys: Vec<usize>) {
         return;
     }
     let Some(p) = app.period.clone() else { return };
-    let rows: Vec<usize> = keys.into_iter().filter(|r| !app.ai.rows.contains_key(r) && !app.ai.rows_err.contains(r)).collect();
+    let mut rows: Vec<usize> = keys.into_iter().filter(|r| !app.ai.rows.contains_key(r) && !app.ai.rows_err.contains(r)).collect();
+    // in table order: neighbouring rows share the database read window and the image folder of their minute
+    rows.sort_unstable();
+    rows.dedup();
     if rows.is_empty() {
         set_status(app, "AI đã xem các lỗi này rồi.", "The AI has already looked at these defects.");
         return;
@@ -224,15 +227,25 @@ pub fn run_rows(app: &mut App, keys: Vec<usize>) {
             while images.building(&roots) && t0.elapsed().as_secs() < 120 && !cancel.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            let out = batches(&m, &rows, &prog, &cancel, &rp, |r| crate::data::load_defect_images(&p, &images, &roots, *r, &rp).channels);
-            (m, Some(p.folder.clone()), out)
+            // each reader keeps the period tables open (one open per table instead of one per defect)
+            let (out, time) = batches_with(&m, &rows, &prog, &cancel, &rp, crate::data::Readers::default, |r, rds| {
+                crate::data::load_defect_images_in(&p, rds, &images, &roots, *r, &rp).channels
+            });
+            (m, Some(p.folder.clone()), out, time)
         },
-        |app, _, (m, folder, out)| done(app, m, folder, out.into_iter().map(|(r, x)| (Ok(r), x)).collect()),
+        |app, _, (m, folder, out, time)| {
+            let n = out.len();
+            done(app, m, folder, out.into_iter().map(|(r, x)| (Ok(r), x)).collect());
+            let (vi, en) = speed_note(n, time);
+            let note = app.tr(&vi, &en).to_string();
+            app.ai.status += &note;
+            // the Library status line is English only
+            app.lib.status += &en;
+        },
     );
 }
 
-/// Model on a list of defects; `channels` reads the images of one (empty = no image). The model runs on one CPU
-/// core per call, so the defects are shared out over all cores but one (kept for the UI), 64 at a time.
+/// Model on a list of defects; `channels` reads the images of one (empty = no image). See `batches_with`.
 pub fn batches<K: Clone + Send + Sync>(
     m: &ai::Model,
     keys: &[K],
@@ -241,20 +254,86 @@ pub fn batches<K: Clone + Send + Sync>(
     rp: &Arc<dyn Fn() + Send + Sync>,
     channels: impl Fn(&K) -> Vec<crate::defectbin::Gray> + Sync,
 ) -> Vec<(K, Option<ai::Pred>)> {
+    batches_with(m, keys, prog, cancel, rp, || (), |k, _| channels(k)).0
+}
+
+/// Defects per piece of work handed from the image readers to the model workers.
+const CHUNK: usize = 32;
+/// Image reader threads. Reading a defect over the network is mostly waiting for the server, so more readers than
+/// cores keep the model busy; on a local disk they cost nothing.
+const READERS: usize = 24;
+
+/// Timing of a run, for the status line.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct RunTime {
+    pub secs: f64,
+    /// share of the model workers' time spent waiting for images (0..1)
+    pub wait: f64,
+    /// image files read during the run, their bytes, and the time the readers spent in file reads (summed)
+    pub files: u64,
+    pub bytes: u64,
+    pub read_secs: f64,
+}
+
+/// Model on a list of defects. Reader threads (each with its own state, e.g. open database readers made by
+/// `state`) read the images with `channels` and prepare the model inputs, while the model runs on the inputs
+/// already read: the model on one CPU core per worker, all cores but one (kept for the UI). Reading and the model
+/// overlap, so a slow source (a network share: each file costs several round trips) no longer leaves the CPU idle.
+pub fn batches_with<K: Clone + Send + Sync, S>(
+    m: &ai::Model,
+    keys: &[K],
+    prog: &AtomicUsize,
+    cancel: &AtomicBool,
+    rp: &Arc<dyn Fn() + Send + Sync>,
+    state: impl Fn() -> S + Sync,
+    channels: impl Fn(&K, &mut S) -> Vec<crate::defectbin::Gray> + Sync,
+) -> (Vec<(K, Option<ai::Pred>)>, RunTime) {
+    let t0 = std::time::Instant::now();
+    use crate::data::{IMG_BYTES, IMG_FILES, IMG_NANOS};
+    let (b0, f0, n0) = (IMG_BYTES.load(Ordering::Relaxed), IMG_FILES.load(Ordering::Relaxed), IMG_NANOS.load(Ordering::Relaxed));
+    let chunks = keys.len().div_ceil(CHUNK).max(1);
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-    let workers = cores.saturating_sub(1).clamp(1, 16).min(keys.len().div_ceil(64).max(1));
+    let workers = cores.saturating_sub(1).clamp(1, 16).min(chunks);
+    let readers = READERS.min(chunks);
     let next = AtomicUsize::new(0);
+    let waited = std::sync::atomic::AtomicU64::new(0);
+    // a few chunks queued per worker: enough to hide the reading, little memory (one input is ~300 KB)
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<(K, Result<ai::Input, String>)>>(workers * 2);
+    let rx = std::sync::Mutex::new(rx);
     let parts: Vec<Vec<(K, Option<ai::Pred>)>> = std::thread::scope(|s| {
+        for _ in 0..readers {
+            let tx = tx.clone();
+            let (next, state, channels) = (&next, &state, &channels);
+            s.spawn(move || {
+                let mut st = state();
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed) * CHUNK;
+                    if i >= keys.len() || cancel.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let part: Vec<_> = keys[i..(i + CHUNK).min(keys.len())].iter().map(|k| (k.clone(), m.input(&channels(k, &mut st)))).collect();
+                    if tx.send(part).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        // the workers stop when every reader has finished (all senders dropped)
+        drop(tx);
         let hs: Vec<_> = (0..workers)
             .map(|_| {
                 s.spawn(|| {
                     let mut out = vec![];
                     loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed) * 64;
-                        if i >= keys.len() || cancel.load(Ordering::Relaxed) {
-                            break;
+                        let w0 = std::time::Instant::now();
+                        let got = rx.lock().unwrap_or_else(|p| p.into_inner()).recv();
+                        waited.fetch_add(w0.elapsed().as_micros() as u64, Ordering::Relaxed);
+                        let Ok(part) = got else { break };
+                        if cancel.load(Ordering::Relaxed) {
+                            // keep draining, so the readers are never blocked on a full queue
+                            continue;
                         }
-                        out.extend(chunk(m, &keys[i..(i + 64).min(keys.len())], prog, &channels));
+                        out.extend(chunk(m, part, prog));
                         rp();
                     }
                     out
@@ -267,28 +346,63 @@ pub fn batches<K: Clone + Send + Sync>(
     let mut out: Vec<(K, Option<ai::Pred>)> = parts.into_iter().flatten().collect();
     // defects without a usable image first, as before
     out.sort_by_key(|(_, p)| p.is_some());
-    out
+    let secs = t0.elapsed().as_secs_f64();
+    let wait = if secs > 0.0 { (waited.load(Ordering::Relaxed) as f64 / 1e6 / (secs * workers as f64)).clamp(0.0, 1.0) } else { 0.0 };
+    let t = RunTime {
+        secs,
+        wait,
+        files: IMG_FILES.load(Ordering::Relaxed).saturating_sub(f0),
+        bytes: IMG_BYTES.load(Ordering::Relaxed).saturating_sub(b0),
+        read_secs: IMG_NANOS.load(Ordering::Relaxed).saturating_sub(n0) as f64 / 1e9,
+    };
+    (out, t)
 }
 
-fn chunk<K: Clone>(m: &ai::Model, chunk: &[K], prog: &AtomicUsize, channels: &impl Fn(&K) -> Vec<crate::defectbin::Gray>) -> Vec<(K, Option<ai::Pred>)> {
-    let mut out = Vec::with_capacity(chunk.len());
+fn chunk<K>(m: &ai::Model, part: Vec<(K, Result<ai::Input, String>)>, prog: &AtomicUsize) -> Vec<(K, Option<ai::Pred>)> {
+    let n = part.len();
+    let mut out = Vec::with_capacity(n);
     let mut inputs = vec![];
     let mut ok = vec![];
-    for k in chunk {
-        match m.input(&channels(k)) {
+    for (k, x) in part {
+        match x {
             Ok(x) => {
                 inputs.push(x);
-                ok.push(k.clone());
+                ok.push(k);
             }
-            Err(_) => out.push((k.clone(), None)),
+            Err(_) => out.push((k, None)),
         }
     }
     match m.predict(&inputs) {
         Ok(ps) => out.extend(ok.into_iter().zip(ps).map(|(k, p)| (k, m.pred(&p)))),
         Err(_) => out.extend(ok.into_iter().map(|k| (k, None))),
     }
-    prog.fetch_add(chunk.len(), Ordering::Relaxed);
+    prog.fetch_add(n, Ordering::Relaxed);
     out
+}
+
+/// Status line suffix (Vietnamese, English) with the speed of a run: defects per second and how long the model
+/// waited for the images (high = the reading is the bottleneck, e.g. a slow share).
+fn speed_note(n: usize, t: RunTime) -> (String, String) {
+    if t.secs < 0.05 {
+        return Default::default();
+    }
+    let rate = n as f64 / t.secs;
+    let w = (t.wait * 100.0).round();
+    let (mb, files) = (t.bytes as f64 / 1e6, t.files);
+    let mbs = mb / t.secs;
+    // average time of one file read, and how many readers were busy on average
+    let per_file = if files > 0 { t.read_secs * 1000.0 / files as f64 } else { 0.0 };
+    let busy = t.read_secs / t.secs;
+    (
+        format!(
+            " {} lỗi trong {:.1} s ({:.0} lỗi/s; model chờ đọc ảnh {:.0}% thời gian). Ảnh: {} file, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} luồng đọc bận.",
+            n, t.secs, rate, w, files, mb, mbs, per_file, busy
+        ),
+        format!(
+            " {} defects in {:.1} s ({:.0} defects/s; the model waited for images {:.0}% of the time). Images: {} files, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} readers busy.",
+            n, t.secs, rate, w, files, mb, mbs, per_file, busy
+        ),
+    )
 }
 
 /// Store the results of a run (Ok = period row, Err = library UUID; None = no usable image).
@@ -365,6 +479,74 @@ mod tests {
         assert!(!a.pass(&d, Some(&sure), false, None), "not in the library: no disagreement");
         assert!(a.pass(&d, Some(&sure), false, Some("Void")), "type \"\" differs from Void");
         assert!(!a.pass(&d, Some(&unsure), false, Some("Void")), "uncertain ones are not counted");
+    }
+
+    fn tiny_model() -> ai::Model {
+        ai::Model::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/testdata/tiny_model")).unwrap()
+    }
+
+    fn gray(level: u8) -> Vec<crate::defectbin::Gray> {
+        (0..6).map(|_| crate::defectbin::Gray { w: 10, h: 6, px: vec![level; 60] }).collect()
+    }
+
+    /// Every defect comes back once with the right answer; reading (2 ms per defect, like a share) overlaps.
+    #[test]
+    fn batches_reads_in_parallel() {
+        let m = tiny_model();
+        let keys: Vec<usize> = (0..300).collect();
+        let (prog, cancel) = (AtomicUsize::new(0), AtomicBool::new(false));
+        let rp: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        let opened = AtomicUsize::new(0);
+        let (out, t) = batches_with(
+            &m,
+            &keys,
+            &prog,
+            &cancel,
+            &rp,
+            || opened.fetch_add(1, Ordering::Relaxed),
+            |k, _| {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                match k % 10 {
+                    0 => vec![],
+                    k if k % 2 == 0 => gray(20),
+                    _ => gray(230),
+                }
+            },
+        );
+        eprintln!("{} defects in {:.3} s, model waited {:.0}%", out.len(), t.secs, t.wait * 100.0);
+        assert_eq!(prog.load(Ordering::Relaxed), 300);
+        let mut seen: Vec<usize> = out.iter().map(|(k, _)| *k).collect();
+        seen.sort_unstable();
+        assert_eq!(seen, keys, "each defect exactly once");
+        for (k, p) in &out {
+            match (k % 10, p) {
+                (0, None) => {}
+                (d, Some(p)) if d % 2 == 0 => assert_eq!(m.classes[p.class], "Dark", "{k}"),
+                (_, Some(p)) => assert_eq!(m.classes[p.class], "Bright", "{k}"),
+                _ => panic!("defect {k}: {p:?}"),
+            }
+        }
+        assert!(opened.load(Ordering::Relaxed) <= READERS, "one state per reader, not per defect");
+        // one thread reading then running the model would take 0.6 s
+        assert!(t.secs < 0.45, "{} s", t.secs);
+        // the old entry point gives the same answers
+        let old = batches(&m, &keys, &AtomicUsize::new(0), &cancel, &rp, |k| if k % 10 == 0 { vec![] } else { gray(if k % 2 == 0 { 20 } else { 230 }) });
+        let mut a: Vec<_> = out.iter().map(|(k, p)| (*k, p.map(|p| p.class))).collect();
+        let mut b: Vec<_> = old.iter().map(|(k, p)| (*k, p.map(|p| p.class))).collect();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn batches_cancel_returns() {
+        let m = tiny_model();
+        let keys: Vec<usize> = (0..200).collect();
+        let cancel = AtomicBool::new(true);
+        let rp: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        let (out, _) = batches_with(&m, &keys, &AtomicUsize::new(0), &cancel, &rp, || (), |_, _| gray(20));
+        assert!(out.is_empty());
+        assert!(batches_with(&m, &[] as &[usize], &AtomicUsize::new(0), &AtomicBool::new(false), &rp, || (), |_, _| gray(20)).0.is_empty());
     }
 
     #[test]
