@@ -109,7 +109,7 @@ defect library. Two builds, same results:
 - **AI suggest**: runs the model on the selected defects, or on all shown ones when nothing is selected (only those
   it has not looked at yet; Cancel stops it). Each tile gets a badge at the top right: purple **AI Void 97%** when the
   probability reaches the threshold of that type, grey **AI ? Dirt 55%** when it is uncertain. A type whose threshold
-  could not reach the target precision in training is always uncertain. Images are read by 8 threads while the model
+  could not reach the target precision in training is always uncertain. Images are read by 24 threads while the model
   runs, and the status line ends with the speed: defects per second and how long the model waited for images (a high
   share means the reading is the bottleneck, e.g. a slow network share; a downloaded pack is then faster).
 - **AI** filter above the mosaic: Suggested, Uncertain, Not run yet, No usable image, Suggests another type than the

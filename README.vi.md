@@ -104,7 +104,7 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
 - **AI suggest**: chạy model trên các lỗi đang chọn, hoặc tất cả lỗi đang hiện nếu không chọn lỗi nào (chỉ các lỗi
   chưa chạy; Cancel để dừng). Mỗi ô ảnh có nhãn ở góc trên bên phải: màu tím **AI Void 97%** khi xác suất đạt ngưỡng
   của type đó, màu xám **AI ? Dirt 55%** khi chưa chắc chắn. Type nào khi huấn luyện không đạt được precision mục tiêu
-  thì luôn là chưa chắc chắn. Ảnh được đọc bằng 8 luồng song song trong lúc model chạy, và cuối dòng trạng thái có tốc
+  thì luôn là chưa chắc chắn. Ảnh được đọc bằng 24 luồng song song trong lúc model chạy, và cuối dòng trạng thái có tốc
   độ: số lỗi mỗi giây và tỉ lệ thời gian model phải chờ đọc ảnh (tỉ lệ cao nghĩa là việc đọc ảnh đang chậm, ví dụ ổ
   mạng chậm; khi đó dùng gói đã tải về sẽ nhanh hơn).
 - Bộ lọc **AI** phía trên lưới ảnh: Suggested (đạt ngưỡng), Uncertain, Not run yet, No usable image, Suggests another

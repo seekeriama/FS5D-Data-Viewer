@@ -913,8 +913,26 @@ pub struct DefectImages {
     pub image_rows: Vec<Vec<(String, Value)>>,
 }
 
+/// Totals of the image files read by all threads: bytes, files, nanoseconds spent reading them (summed over the
+/// threads). A run takes the difference before / after to show where its time went.
+pub static IMG_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static IMG_FILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static IMG_NANOS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// `pack::read` that adds to the image read totals.
+fn read_counted(path: &Path) -> Result<Vec<u8>, String> {
+    let t0 = std::time::Instant::now();
+    let r = crate::pack::read(path);
+    IMG_NANOS.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    if let Ok(d) = &r {
+        IMG_BYTES.fetch_add(d.len() as u64, Ordering::Relaxed);
+        IMG_FILES.fetch_add(1, Ordering::Relaxed);
+    }
+    r
+}
+
 pub fn load_bin_file(path: &Path) -> Result<DefectImages, String> {
-    let data = crate::pack::read(path)?;
+    let data = read_counted(path)?;
     let b = defectbin::parse_bin(&data, true)?;
     Ok(DefectImages {
         source: Some("bin"),
@@ -955,7 +973,7 @@ pub fn load_defect_images_in(p: &Period, rds: &mut Readers, images: &Arc<Images>
                 found.get_or_insert_with(|| images.find_by_guid(&uid, roots, repaint)).clone().filter(|f| f.extension().map(|e| e.eq_ignore_ascii_case("bmp")).unwrap_or(false))
             });
         let Some(path) = path else { continue };
-        let Ok(data) = crate::pack::read(&path) else { continue };
+        let Ok(data) = read_counted(&path) else { continue };
         let Ok(g) = defectbin::read_bmp(&data) else { continue };
         let sy = get("SizeY").as_i64().unwrap_or(0) as usize;
         let n = if sy > 0 && g.h % sy == 0 { g.h / sy } else { 1 };

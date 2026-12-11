@@ -261,7 +261,7 @@ pub fn batches<K: Clone + Send + Sync>(
 const CHUNK: usize = 32;
 /// Image reader threads. Reading a defect over the network is mostly waiting for the server, so more readers than
 /// cores keep the model busy; on a local disk they cost nothing.
-const READERS: usize = 8;
+const READERS: usize = 24;
 
 /// Timing of a run, for the status line.
 #[derive(Clone, Copy, Default, Debug)]
@@ -269,6 +269,10 @@ pub struct RunTime {
     pub secs: f64,
     /// share of the model workers' time spent waiting for images (0..1)
     pub wait: f64,
+    /// image files read during the run, their bytes, and the time the readers spent in file reads (summed)
+    pub files: u64,
+    pub bytes: u64,
+    pub read_secs: f64,
 }
 
 /// Model on a list of defects. Reader threads (each with its own state, e.g. open database readers made by
@@ -285,6 +289,8 @@ pub fn batches_with<K: Clone + Send + Sync, S>(
     channels: impl Fn(&K, &mut S) -> Vec<crate::defectbin::Gray> + Sync,
 ) -> (Vec<(K, Option<ai::Pred>)>, RunTime) {
     let t0 = std::time::Instant::now();
+    use crate::data::{IMG_BYTES, IMG_FILES, IMG_NANOS};
+    let (b0, f0, n0) = (IMG_BYTES.load(Ordering::Relaxed), IMG_FILES.load(Ordering::Relaxed), IMG_NANOS.load(Ordering::Relaxed));
     let chunks = keys.len().div_ceil(CHUNK).max(1);
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let workers = cores.saturating_sub(1).clamp(1, 16).min(chunks);
@@ -342,7 +348,14 @@ pub fn batches_with<K: Clone + Send + Sync, S>(
     out.sort_by_key(|(_, p)| p.is_some());
     let secs = t0.elapsed().as_secs_f64();
     let wait = if secs > 0.0 { (waited.load(Ordering::Relaxed) as f64 / 1e6 / (secs * workers as f64)).clamp(0.0, 1.0) } else { 0.0 };
-    (out, RunTime { secs, wait })
+    let t = RunTime {
+        secs,
+        wait,
+        files: IMG_FILES.load(Ordering::Relaxed).saturating_sub(f0),
+        bytes: IMG_BYTES.load(Ordering::Relaxed).saturating_sub(b0),
+        read_secs: IMG_NANOS.load(Ordering::Relaxed).saturating_sub(n0) as f64 / 1e9,
+    };
+    (out, t)
 }
 
 fn chunk<K>(m: &ai::Model, part: Vec<(K, Result<ai::Input, String>)>, prog: &AtomicUsize) -> Vec<(K, Option<ai::Pred>)> {
@@ -375,9 +388,20 @@ fn speed_note(n: usize, t: RunTime) -> (String, String) {
     }
     let rate = n as f64 / t.secs;
     let w = (t.wait * 100.0).round();
+    let (mb, files) = (t.bytes as f64 / 1e6, t.files);
+    let mbs = mb / t.secs;
+    // average time of one file read, and how many readers were busy on average
+    let per_file = if files > 0 { t.read_secs * 1000.0 / files as f64 } else { 0.0 };
+    let busy = t.read_secs / t.secs;
     (
-        format!(" {} lỗi trong {:.1} s ({:.0} lỗi/s; model chờ đọc ảnh {:.0}% thời gian).", n, t.secs, rate, w),
-        format!(" {} defects in {:.1} s ({:.0} defects/s; the model waited for images {:.0}% of the time).", n, t.secs, rate, w),
+        format!(
+            " {} lỗi trong {:.1} s ({:.0} lỗi/s; model chờ đọc ảnh {:.0}% thời gian). Ảnh: {} file, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} luồng đọc bận.",
+            n, t.secs, rate, w, files, mb, mbs, per_file, busy
+        ),
+        format!(
+            " {} defects in {:.1} s ({:.0} defects/s; the model waited for images {:.0}% of the time). Images: {} files, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} readers busy.",
+            n, t.secs, rate, w, files, mb, mbs, per_file, busy
+        ),
     )
 }
 
