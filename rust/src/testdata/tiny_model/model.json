@@ -1,0 +1,5 @@
+{
+  "classes": ["Bright", "Dark"],
+  "thresholds": {"Bright": 0.6, "Dark": 0.6},
+  "input": {"crop": 8, "channels": 6, "background": [128, 128, 128, 128, 128, 128]}
+}

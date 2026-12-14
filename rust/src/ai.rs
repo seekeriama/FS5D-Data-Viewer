@@ -273,6 +273,17 @@ mod engine {
     #[cfg(test)]
     pub static FAKE_BATCH_BUG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+    /// Images per second of an engine on 64 synthetic defects (after the warm-up runs of the GPU check); 0 when it
+    /// fails.
+    fn speed(e: &Engine, channels: usize, crop: usize) -> f64 {
+        let inputs: Vec<super::Input> = (0..11).flat_map(|_| super::probe_inputs(channels, crop)).take(64).collect();
+        let t0 = std::time::Instant::now();
+        match super::run_inputs(e, &inputs, channels, crop) {
+            Ok(_) => inputs.len() as f64 / t0.elapsed().as_secs_f64().max(1e-6),
+            Err(_) => 0.0,
+        }
+    }
+
     fn env() -> Result<&'static ort::environment::Environment, String> {
         static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
         ENV.get_or_init(|| ort::init().with_name("fs5d").build().map_err(|e| e.to_string())).as_ref().map_err(|e| e.clone())
@@ -311,16 +322,21 @@ mod engine {
             };
             let Ok(gpu) = build(true, BATCH) else { return Ok((cpu, "CPU (ONNX Runtime)".into())) };
             let ok = |e: &Engine| super::run_inputs(e, &probe, channels, crop).map(|g| super::same_probs(&want, &g)).unwrap_or(false);
-            if ok(&gpu) {
-                return Ok((gpu, "GPU (DirectML)".into()));
+            let gpu = if ok(&gpu) {
+                Some((gpu, "GPU (DirectML)"))
+            } else {
+                drop(gpu);
+                build(true, 1).ok().filter(|e| ok(e)).map(|e| (e, "GPU (DirectML, 1 at a time)"))
+            };
+            let Some((gpu, name)) = gpu else { return Ok((cpu, "CPU (ONNX Runtime; the GPU gave wrong results)".into())) };
+            // the faster of the two: an integrated GPU, above all one that must run one image at a time, can be
+            // slower than ONNX Runtime on all the CPU cores (seen: about 6 defects/s on an Intel integrated GPU)
+            let (rc, rg) = (speed(&cpu, channels, crop), speed(&gpu, channels, crop));
+            if rc > rg * 1.1 {
+                drop(gpu);
+                return Ok((cpu, format!("CPU (ONNX Runtime, {rc:.0} images/s; faster than the GPU here, {rg:.0} images/s)")));
             }
-            drop(gpu);
-            if let Ok(one) = build(true, 1) {
-                if ok(&one) {
-                    return Ok((one, "GPU (DirectML, 1 at a time)".into()));
-                }
-            }
-            Ok((cpu, "CPU (ONNX Runtime; the GPU gave wrong results)".into()))
+            Ok((gpu, format!("{name}, {rg:.0} images/s")))
         }
 
         /// Images per run.
