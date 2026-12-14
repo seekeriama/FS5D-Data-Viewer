@@ -257,11 +257,20 @@ pub fn batches<K: Clone + Send + Sync>(
     batches_with(m, keys, prog, cancel, rp, || (), |k, _| channels(k)).0
 }
 
-/// Defects per piece of work handed from the image readers to the model workers.
+/// Defects the model runs on at a time (a worker takes up to this many of the inputs already read).
 const CHUNK: usize = 32;
-/// Image reader threads. Reading a defect over the network is mostly waiting for the server, so more readers than
-/// cores keep the model busy; on a local disk they cost nothing.
-const READERS: usize = 24;
+/// Image reader threads: how many start, how many at most, and how many are added at a time. Reading a defect
+/// over the network is mostly waiting for the server, so more readers than cores keep the model busy. How many
+/// help depends on the server (a share on a slow disk gives the same files per second to 8 or to 64 readers), so
+/// readers are added step by step while the files per second still grow (see `batches_with`).
+const READERS_START: usize = 8;
+const READERS_MAX: usize = 64;
+const READERS_STEP: usize = 8;
+
+/// Time between two looks at the reading speed (a short one in the tests).
+fn tune_window() -> std::time::Duration {
+    std::time::Duration::from_millis(if cfg!(test) { 120 } else { 4000 })
+}
 
 /// Timing of a run, for the status line.
 #[derive(Clone, Copy, Default, Debug)]
@@ -273,12 +282,17 @@ pub struct RunTime {
     pub files: u64,
     pub bytes: u64,
     pub read_secs: f64,
+    /// reader threads at the end of the run
+    pub readers: usize,
 }
 
 /// Model on a list of defects. Reader threads (each with its own state, e.g. open database readers made by
-/// `state`) read the images with `channels` and prepare the model inputs, while the model runs on the inputs
-/// already read: the model on one CPU core per worker, all cores but one (kept for the UI). Reading and the model
-/// overlap, so a slow source (a network share: each file costs several round trips) no longer leaves the CPU idle.
+/// `state`) read the images with `channels` and prepare the model inputs one defect at a time, in list order, while
+/// the model runs on the inputs already read: the model on one CPU core per worker, all cores but one (kept for the
+/// UI). Reading and the model overlap, so a slow source (a network share: each file costs several round trips) no
+/// longer leaves the CPU idle. The number of readers starts at `READERS_START` and grows by `READERS_STEP` as long
+/// as the number of defects read per second grows by 10% or more; when it stops growing (the server is the limit)
+/// no more are added, when it falls the last step is undone.
 pub fn batches_with<K: Clone + Send + Sync, S>(
     m: &ai::Model,
     keys: &[K],
@@ -291,44 +305,100 @@ pub fn batches_with<K: Clone + Send + Sync, S>(
     let t0 = std::time::Instant::now();
     use crate::data::{IMG_BYTES, IMG_FILES, IMG_NANOS};
     let (b0, f0, n0) = (IMG_BYTES.load(Ordering::Relaxed), IMG_FILES.load(Ordering::Relaxed), IMG_NANOS.load(Ordering::Relaxed));
-    let chunks = keys.len().div_ceil(CHUNK).max(1);
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-    let workers = cores.saturating_sub(1).clamp(1, 16).min(chunks);
-    let readers = READERS.min(chunks);
+    let workers = cores.saturating_sub(1).clamp(1, 16).min(keys.len().div_ceil(CHUNK).max(1));
+    let max_readers = READERS_MAX.min(keys.len().max(1));
+    let active = AtomicUsize::new(READERS_START.min(max_readers));
     let next = AtomicUsize::new(0);
+    let read_done = AtomicUsize::new(0);
+    let finished = AtomicBool::new(false);
     let waited = std::sync::atomic::AtomicU64::new(0);
-    // a few chunks queued per worker: enough to hide the reading, little memory (one input is ~300 KB)
-    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<(K, Result<ai::Input, String>)>>(workers * 2);
+    // inputs queued: a few chunks per worker, enough to hide the reading (one input is ~300 KB)
+    let (tx, rx) = std::sync::mpsc::sync_channel::<(K, Result<ai::Input, String>)>(workers * CHUNK * 2);
     let rx = std::sync::Mutex::new(rx);
     let parts: Vec<Vec<(K, Option<ai::Pred>)>> = std::thread::scope(|s| {
-        for _ in 0..readers {
+        for id in 0..max_readers {
             let tx = tx.clone();
-            let (next, state, channels) = (&next, &state, &channels);
+            let (next, read_done, active, finished, state, channels) = (&next, &read_done, &active, &finished, &state, &channels);
             s.spawn(move || {
-                let mut st = state();
+                let mut st: Option<S> = None;
                 loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed) * CHUNK;
-                    if i >= keys.len() || cancel.load(Ordering::Relaxed) {
-                        break;
+                    // a reader that is not (yet) needed waits
+                    while id >= active.load(Ordering::Relaxed) {
+                        if finished.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) || next.load(Ordering::Relaxed) >= keys.len() {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(20));
                     }
-                    let part: Vec<_> = keys[i..(i + CHUNK).min(keys.len())].iter().map(|k| (k.clone(), m.input(&channels(k, &mut st)))).collect();
-                    if tx.send(part).is_err() {
-                        break;
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= keys.len() || cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let k = &keys[i];
+                    let item = (k.clone(), m.input(&channels(k, st.get_or_insert_with(state))));
+                    read_done.fetch_add(1, Ordering::Relaxed);
+                    if tx.send(item).is_err() {
+                        return;
                     }
                 }
             });
         }
         // the workers stop when every reader has finished (all senders dropped)
         drop(tx);
+        // the controller of the number of readers
+        {
+            let (active, read_done, finished) = (&active, &read_done, &finished);
+            s.spawn(move || {
+                let (mut last_rate, mut last_done, mut tuning) = (0f64, 0usize, true);
+                let mut t = std::time::Instant::now();
+                while !finished.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    let dt = t.elapsed();
+                    if !tuning || dt < tune_window() {
+                        continue;
+                    }
+                    let done = read_done.load(Ordering::Relaxed);
+                    let rate = (done - last_done) as f64 / dt.as_secs_f64();
+                    let n = active.load(Ordering::Relaxed);
+                    if last_rate == 0.0 || rate >= last_rate * 1.1 {
+                        // still growing: one more step (a first window has nothing to compare with)
+                        if n < max_readers {
+                            active.store((n + READERS_STEP).min(max_readers), Ordering::Relaxed);
+                        } else {
+                            tuning = false;
+                        }
+                    } else {
+                        if rate < last_rate * 0.9 && n > READERS_START {
+                            active.store(n.saturating_sub(READERS_STEP).max(READERS_START), Ordering::Relaxed);
+                        }
+                        tuning = false;
+                    }
+                    (last_rate, last_done, t) = (rate, done, std::time::Instant::now());
+                }
+            });
+        }
         let hs: Vec<_> = (0..workers)
             .map(|_| {
                 s.spawn(|| {
                     let mut out = vec![];
                     loop {
                         let w0 = std::time::Instant::now();
-                        let got = rx.lock().unwrap_or_else(|p| p.into_inner()).recv();
+                        // one worker at a time waits for the next input; then it takes what is already there
+                        let mut part = vec![];
+                        {
+                            let rx = rx.lock().unwrap_or_else(|p| p.into_inner());
+                            match rx.recv() {
+                                Ok(x) => part.push(x),
+                                Err(_) => break,
+                            }
+                            while part.len() < CHUNK {
+                                match rx.try_recv() {
+                                    Ok(x) => part.push(x),
+                                    Err(_) => break,
+                                }
+                            }
+                        }
                         waited.fetch_add(w0.elapsed().as_micros() as u64, Ordering::Relaxed);
-                        let Ok(part) = got else { break };
                         if cancel.load(Ordering::Relaxed) {
                             // keep draining, so the readers are never blocked on a full queue
                             continue;
@@ -341,7 +411,9 @@ pub fn batches_with<K: Clone + Send + Sync, S>(
             })
             .collect();
         // a worker that panicked (never expected) just loses its defects: they stay "not run"
-        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+        let parts = hs.into_iter().filter_map(|h| h.join().ok()).collect();
+        finished.store(true, Ordering::Relaxed);
+        parts
     });
     let mut out: Vec<(K, Option<ai::Pred>)> = parts.into_iter().flatten().collect();
     // defects without a usable image first, as before
@@ -354,6 +426,7 @@ pub fn batches_with<K: Clone + Send + Sync, S>(
         files: IMG_FILES.load(Ordering::Relaxed).saturating_sub(f0),
         bytes: IMG_BYTES.load(Ordering::Relaxed).saturating_sub(b0),
         read_secs: IMG_NANOS.load(Ordering::Relaxed).saturating_sub(n0) as f64 / 1e9,
+        readers: active.load(Ordering::Relaxed),
     };
     (out, t)
 }
@@ -395,12 +468,12 @@ fn speed_note(n: usize, t: RunTime) -> (String, String) {
     let busy = t.read_secs / t.secs;
     (
         format!(
-            " {} lỗi trong {:.1} s ({:.0} lỗi/s; model chờ đọc ảnh {:.0}% thời gian). Ảnh: {} file, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} luồng đọc bận.",
-            n, t.secs, rate, w, files, mb, mbs, per_file, busy
+            " {} lỗi trong {:.1} s ({:.0} lỗi/s; model chờ đọc ảnh {:.0}% thời gian). Ảnh: {} file, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} luồng đọc bận (dùng {} luồng).",
+            n, t.secs, rate, w, files, mb, mbs, per_file, busy, t.readers
         ),
         format!(
-            " {} defects in {:.1} s ({:.0} defects/s; the model waited for images {:.0}% of the time). Images: {} files, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} readers busy.",
-            n, t.secs, rate, w, files, mb, mbs, per_file, busy
+            " {} defects in {:.1} s ({:.0} defects/s; the model waited for images {:.0}% of the time). Images: {} files, {:.0} MB ({:.1} MB/s), {:.0} ms/file, {:.1} readers busy (up to {} readers).",
+            n, t.secs, rate, w, files, mb, mbs, per_file, busy, t.readers
         ),
     )
 }
@@ -526,7 +599,7 @@ mod tests {
                 _ => panic!("defect {k}: {p:?}"),
             }
         }
-        assert!(opened.load(Ordering::Relaxed) <= READERS, "one state per reader, not per defect");
+        assert!(opened.load(Ordering::Relaxed) <= READERS_MAX, "one state per reader, not per defect");
         // one thread reading then running the model would take 0.6 s
         assert!(t.secs < 0.45, "{} s", t.secs);
         // the old entry point gives the same answers
@@ -536,6 +609,39 @@ mod tests {
         a.sort_unstable();
         b.sort_unstable();
         assert_eq!(a, b);
+    }
+
+    /// Pure latency (a share with many files in flight at once): readers are added while the speed grows.
+    #[test]
+    fn readers_grow_when_latency_bound() {
+        let m = tiny_model();
+        let keys: Vec<usize> = (0..1500).collect();
+        let rp: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        let (out, t) = batches_with(&m, &keys, &AtomicUsize::new(0), &AtomicBool::new(false), &rp, || (), |_, _| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            gray(20)
+        });
+        eprintln!("latency bound: {} defects in {:.2} s, {} readers", out.len(), t.secs, t.readers);
+        assert_eq!(out.len(), 1500);
+        assert!(t.readers > READERS_START, "readers {}", t.readers);
+    }
+
+    /// A server that answers one file at a time: the speed does not grow with more readers, so no more are added
+    /// than the one step that showed it.
+    #[test]
+    fn readers_stop_when_server_is_the_limit() {
+        let m = tiny_model();
+        let keys: Vec<usize> = (0..400).collect();
+        let rp: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        let server = std::sync::Mutex::new(());
+        let (out, t) = batches_with(&m, &keys, &AtomicUsize::new(0), &AtomicBool::new(false), &rp, || (), |_, _| {
+            let _g = server.lock().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            gray(20)
+        });
+        eprintln!("server bound: {} defects in {:.2} s, {} readers", out.len(), t.secs, t.readers);
+        assert_eq!(out.len(), 400);
+        assert!(t.readers <= READERS_START + READERS_STEP, "readers {}", t.readers);
     }
 
     #[test]
