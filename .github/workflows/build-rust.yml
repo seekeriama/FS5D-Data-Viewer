@@ -117,14 +117,33 @@ jobs:
           path: rust/target/release/FS5D_Viewer
           if-no-files-found: error
 
-      - name: Rename the Linux binary for the Release
-        if: github.event_name == 'release'
-        run: cp target/release/FS5D_Viewer target/release/FS5D_Viewer-rust-linux
+      # GPU version: AI on ONNX Runtime + WebGPU (Dawn on Vulkan); the machine needs a Vulkan driver. The program
+      # looks for libwebgpu_dawn.so next to itself, so both go in one folder
+      - name: Build the GPU version
+        run: cargo build --release --no-default-features --features gpu --target-dir target-gpu
+      - name: Collect the GPU version
+        run: |
+          mkdir -p gpu
+          cp target-gpu/release/FS5D_Viewer gpu/FS5D_Viewer
+          cp -L target-gpu/release/libwebgpu_dawn.so gpu/libwebgpu_dawn.so
+          tar -czf FS5D_Viewer-rust-linux-gpu.tar.gz -C gpu FS5D_Viewer libwebgpu_dawn.so
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FS5D_Viewer-linux-gpu
+          path: rust/gpu/
+          if-no-files-found: error
 
-      - name: Attach the Linux binary to the Release
+      - name: Rename the Linux binaries for the Release
+        if: github.event_name == 'release'
+        run: |
+          cp target/release/FS5D_Viewer target/release/FS5D_Viewer-rust-linux
+
+      - name: Attach the Linux binaries to the Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
-          files: rust/target/release/FS5D_Viewer-rust-linux
+          files: |
+            rust/target/release/FS5D_Viewer-rust-linux
+            rust/FS5D_Viewer-rust-linux-gpu.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -103,6 +103,13 @@ defect library. Two builds, same results:
   results)`).
   Speed on a laptop with a Core Ultra 5 135U and its Intel integrated GPU (1 at a time): 10,000 defects in under
   1 minute, about 6 ms per defect, three times faster than the CPU build on the same laptop.
+- `FS5D_Viewer-rust-linux-gpu.tar.gz`: the Linux build that uses the graphics card (the program and
+  `libwebgpu_dawn.so`, keep them in one folder). The model runs through ONNX Runtime
+  WebGPU (Dawn on Vulkan: NVIDIA, AMD or Intel, nothing but the graphics driver with Vulkan support is needed; check
+  with `vulkaninfo`), or on the CPU with ONNX Runtime when there is no usable Vulkan GPU. The same checks as on
+  Windows apply (answers compared with the CPU, the faster of GPU and CPU is kept); the Drop panel shows `GPU
+  (WebGPU)` or `CPU (ONNX Runtime ...)` and the speed in images per second. `FS5D_Viewer-rust-linux` stays the CPU
+  build.
 
 - **Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.

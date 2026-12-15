@@ -98,6 +98,12 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
   GPU vẫn sai thì không được dùng (`CPU (ONNX Runtime; the GPU gave wrong results)`).
   Tốc độ trên laptop Core Ultra 5 135U dùng card đồ hoạ tích hợp Intel (từng ảnh một): 10.000 lỗi trong chưa tới
   1 phút, khoảng 6 ms mỗi lỗi, nhanh gấp ba lần bản CPU trên cùng laptop.
+- `FS5D_Viewer-rust-linux-gpu.tar.gz`: bản Linux dùng card đồ hoạ (gồm chương trình và `libwebgpu_dawn.so`, để
+  chung một thư mục). Model chạy bằng ONNX Runtime WebGPU (Dawn trên Vulkan:
+  NVIDIA, AMD hoặc Intel, chỉ cần driver card đồ hoạ có hỗ trợ Vulkan, kiểm tra bằng `vulkaninfo`), hoặc bằng CPU với
+  ONNX Runtime khi không có GPU Vulkan dùng được. Các kiểm tra giống bản Windows (so kết quả với CPU, giữ bên nhanh
+  hơn giữa GPU và CPU); khung Drop ghi `GPU (WebGPU)` hoặc `CPU (ONNX Runtime ...)` và tốc độ (ảnh/giây).
+  `FS5D_Viewer-rust-linux` vẫn là bản CPU.
 
 - **Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.

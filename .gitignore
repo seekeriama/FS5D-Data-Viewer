@@ -4,3 +4,4 @@ build/
 dist/
 rust/target/
 rust/target-gpu/
+rust/gpu/
