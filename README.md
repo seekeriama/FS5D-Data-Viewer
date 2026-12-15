@@ -104,7 +104,7 @@ defect library. Two builds, same results:
   Speed on a laptop with a Core Ultra 5 135U and its Intel integrated GPU (1 at a time): 10,000 defects in under
   1 minute, about 6 ms per defect, three times faster than the CPU build on the same laptop.
 
-- **📂 Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
+- **Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.
 - **AI suggest**: runs the model on the selected defects, or on all shown ones when nothing is selected (only those
   it has not looked at yet; Cancel stops it). Each tile gets a badge at the top right: purple **AI Void 97%** when the
@@ -114,7 +114,7 @@ defect library. Two builds, same results:
   share means the reading is the bottleneck, e.g. a slow network share; a downloaded pack is then faster).
 - **AI** filter above the mosaic: Suggested, Uncertain, Not run yet, No usable image, Suggests another type than the
   library, Suggests *type*, Uncertain *type* (uncertain, with that type as the best guess).
-- **✔ Accept suggestions** (open period only): puts the selected (or all shown) defects whose suggestion is above the
+- **Accept suggestions** (open period only): puts the selected (or all shown) defects whose suggestion is above the
   threshold into the suggested target type, one drop per type (each undone with Ctrl+Z). Defects already in the
   library are never changed by it, and a model type that is not a target type of the library is not used (the panel
   warns about it).

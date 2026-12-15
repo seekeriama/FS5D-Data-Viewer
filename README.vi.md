@@ -99,7 +99,7 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
   Tốc độ trên laptop Core Ultra 5 135U dùng card đồ hoạ tích hợp Intel (từng ảnh một): 10.000 lỗi trong chưa tới
   1 phút, khoảng 6 ms mỗi lỗi, nhanh gấp ba lần bản CPU trên cùng laptop.
 
-- **📂 Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
+- **Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.
 - **AI suggest**: chạy model trên các lỗi đang chọn, hoặc tất cả lỗi đang hiện nếu không chọn lỗi nào (chỉ các lỗi
   chưa chạy; Cancel để dừng). Mỗi ô ảnh có nhãn ở góc trên bên phải: màu tím **AI Void 97%** khi xác suất đạt ngưỡng
@@ -110,7 +110,7 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
 - Bộ lọc **AI** phía trên lưới ảnh: Suggested (đạt ngưỡng), Uncertain, Not run yet, No usable image, Suggests another
   type than the library (khác target type trong thư viện), Suggests *type*, Uncertain *type* (chưa chắc, nghiêng về type đó; ở tab Danh sách
   ảnh ghi là **Chưa chắc** *type*).
-- **✔ Accept suggestions** (chỉ với period đang mở): thả các lỗi đang chọn (hoặc tất cả lỗi đang hiện) có đề xuất đạt
+- **Accept suggestions** (chỉ với period đang mở): thả các lỗi đang chọn (hoặc tất cả lỗi đang hiện) có đề xuất đạt
   ngưỡng vào target type được đề xuất, mỗi type một lần thả (Ctrl+Z hoàn tác từng lần). Lỗi đã có trong thư viện không
   bị thay đổi, và type của model không có trong danh sách target type của thư viện thì không được dùng (khung Drop có
   cảnh báo).

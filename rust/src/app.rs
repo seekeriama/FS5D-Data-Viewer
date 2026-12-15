@@ -70,7 +70,6 @@ pub struct Filter {
     pub lane_on: HashMap<u8, bool>,
     /// time filter actually applied, seconds from t0: (from, to) — None = no limit on that side
     pub trange: (Option<f64>, Option<f64>),
-    pub size_min: String,
     pub t1: String,
     pub t2: String,
     pub mask: Vec<bool>,
@@ -664,7 +663,6 @@ impl App {
         self.f.cam_on = cams.iter().map(|&k| (k, true)).collect();
         self.f.cams = cams;
         self.f.cam_count = cam;
-        self.f.size_min.clear();
         self.f.t1.clear();
         self.f.t2.clear();
         self.d = Some(d.clone());
