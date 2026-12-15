@@ -37,7 +37,7 @@ Bản build thử của một nhánh: **Actions** → **Build FS5D_Viewer (Rust)
 | **Cài đặt** | Mở period / thư mục cha / file pack, thư mục ảnh, tên kênh ảnh, ký hiệu và màu class, danh sách tên đặc trưng, bộ nhớ |
 
 Nút **EN | VN** đổi ngôn ngữ (tab Library, Classification và Simulate chỉ có tiếng Anh). Nút ☀/🌙 đổi nền sáng / tối.
-**Đóng gói (Export pack)…** ở góc phải, xem [File pack](#file-pack).
+**Đóng gói…** ở góc phải, xem [File pack](#file-pack).
 **Trợ giúp → Giới thiệu** hiện phiên bản và thông tin liên hệ tác giả (email, homepage) để góp ý, đề xuất cải tiến.
 
 ## Đăng nhập Admin
@@ -102,7 +102,7 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
 - **Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.
 - **AI suggest**: chạy model trên các lỗi đang chọn, hoặc tất cả lỗi đang hiện nếu không chọn lỗi nào (chỉ các lỗi
-  chưa chạy; Cancel để dừng). Mỗi ô ảnh có nhãn ở góc trên bên phải: màu tím **AI Void 97%** khi xác suất đạt ngưỡng
+  chưa chạy; Cancel để dừng). Mỗi ô ảnh có nhãn ở góc trên bên phải: màu xanh **AI Void 97%** khi xác suất đạt ngưỡng
   của type đó, màu xám **AI ? Dirt 55%** khi chưa chắc chắn. Type nào khi huấn luyện không đạt được precision mục tiêu
   thì luôn là chưa chắc chắn. Ảnh được đọc bằng 8 luồng song song (số luồng nhanh nhất đã đo trên ổ mạng 100 Mbps; nhiều hơn thì chậm hơn) trong lúc model chạy, và cuối dòng trạng thái có tốc
   độ: số lỗi mỗi giây và tỉ lệ thời gian model phải chờ đọc ảnh (tỉ lệ cao nghĩa là việc đọc ảnh đang chậm, ví dụ ổ
@@ -123,7 +123,7 @@ model trên các period nó chưa thấy, chọn ngưỡng và xuất ra thư m�
 
 ## File pack
 
-**Đóng gói (Export pack)…** ghi file ZIP thường mà chương trình đọc tại chỗ, không giải nén:
+**Đóng gói…** ghi file ZIP thường mà chương trình đọc tại chỗ, không giải nén:
 
 - `<period>.db.fs5d.zip`: file MySQL của một period, không nén (đọc bảng ở vị trí bất kỳ).
 - `<period>.img_YYYYMMDD_HHh.fs5d.zip` (ảnh của các lỗi trong period) hoặc `DefectImages_YYYYMMDD_HHh.fs5d.zip`

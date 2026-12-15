@@ -1,0 +1,10 @@
+NotoSans-Regular.ttf and NotoSans-Bold.ttf: Noto Sans, Copyright 2012 Google Inc.
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Source: https://github.com/notofonts/noto-fonts (also packaged as fonts-noto-core).
+
+Used as the interface font of the program (full Vietnamese coverage); embedded in the executable.
+
+DejaVuSans.ttf: DejaVu Sans, Copyright (c) 2003 Bitstream, Inc. All Rights Reserved; DejaVu changes are in the
+public domain. Free licence (Bitstream Vera Fonts licence): https://dejavu-fonts.github.io/License.html
+Source: https://github.com/dejavu-fonts/dejavu-fonts. Used only as a fallback for the symbols Noto Sans lacks
+(arrows, comparison signs, bullets, check marks); embedded in the executable.

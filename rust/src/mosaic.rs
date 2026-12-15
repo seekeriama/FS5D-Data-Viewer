@@ -422,7 +422,7 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
 fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let vi = app.vi;
     ui.horizontal_wrapped(|ui| {
-        ui.strong(app.tr("Danh sách ảnh (Mosaic)", "Mosaic view"));
+        ui.strong(app.tr("Danh sách ảnh", "Mosaic view"));
         map::sel_bar(app, ui);
         if ui.small_button(app.tr("Chọn hết lưới", "Select all")).on_hover_text(app.tr("Chọn tất cả lỗi trong lưới (theo bộ lọc)", "Select every defect in the grid (current filter)")).clicked() {
             for &i in &app.mos.list {
@@ -522,16 +522,15 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     } else {
                         d.id[i].to_string()
                     };
-                    let g = p.layout_no_wrap(format!("{}  {}", idtxt, d.types[d.ty[i] as usize]), f.clone(), tc);
                     let tm = clock(d.t0 + d.t[i] as f64, true);
-                    let gt = p.layout_no_wrap(tm, f, ui.visuals().weak_text_color());
+                    let gt = p.layout_no_wrap(tm, f.clone(), ui.visuals().weak_text_color());
                     let tx = rect.left() + 18.0;
-                    let maxw = rect.width() - 24.0 - gt.size().x;
-                    p.with_clip_rect(egui::Rect::from_min_size(egui::pos2(tx, rect.top()), Vec2::new(maxw.max(10.0), rect.height())))
-                        .galley(egui::pos2(tx, cap_y - g.size().y / 2.0), g, tc);
+                    // the type name gives way to the time: cut with "…", 6 px clear of it
+                    let g = crate::theme::one_line(&p, format!("{}  {}", idtxt, d.types[d.ty[i] as usize]), f, tc, rect.width() - 28.0 - gt.size().x);
+                    p.galley(egui::pos2(tx, cap_y - g.size().y / 2.0), g, tc);
                     p.galley(egui::pos2(rect.right() - 4.0 - gt.size().x, cap_y - gt.size().y / 2.0), gt, tc);
                     if sel == Some(i) {
-                        p.rect_stroke(rect, 4.0, Stroke::new(2.5, Color32::from_rgb(57, 135, 229)), egui::StrokeKind::Inside);
+                        p.rect_stroke(rect, 4.0, Stroke::new(2.5, crate::theme::SEL_C), egui::StrokeKind::Inside);
                     } else if app.msel.contains(&i) {
                         p.rect_stroke(rect, 4.0, Stroke::new(2.0, Color32::from_rgb(0xf0, 0xdc, 0x00)), egui::StrokeKind::Inside);
                     }
@@ -647,7 +646,7 @@ pub fn bin_file_detail(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             map::kv_grid(ui, "binkv", &rows);
         }
         if let Some(fb) = img.features.clone() {
-            egui::CollapsingHeader::new(app.tr("Đặc trưng (features)", "Features")).id_salt("binfeat").show(ui, |ui| {
+            egui::CollapsingHeader::new(app.tr("Đặc trưng", "Features")).id_salt("binfeat").show(ui, |ui| {
                 let mut b = fb.clone();
                 if b.name.is_empty() {
                     b.name = "(file .bin)".into();

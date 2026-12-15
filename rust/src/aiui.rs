@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-pub const AI_C: Color32 = Color32::from_rgb(0x7b, 0x4f, 0xc4);
+/// AI suggestion badge: a deepened step of the accent (white text on it), no colour of its own.
+pub const AI_C: Color32 = Color32::from_rgb(0x3a, 0x5c, 0xc2);
 pub const AI_UNSURE_C: Color32 = Color32::from_rgb(0x80, 0x80, 0x80);
 
 /// AI filter of a mosaic (the Library and the Mosaic tab each keep their own value).

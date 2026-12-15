@@ -244,7 +244,7 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
         }
         // ---- types
         ui.add_enabled_ui(!tc_on, |ui| {
-            if let Some(all) = theme::all_none(ui, app.tr("Loại lỗi (Type)", "Defect type"), app.tr("tất cả", "all"), app.tr("bỏ", "none")) {
+            if let Some(all) = theme::all_none(ui, app.tr("Loại lỗi", "Defect type"), app.tr("tất cả", "all"), app.tr("bỏ", "none")) {
                 app.f.type_on.iter_mut().for_each(|x| *x = all);
                 app.f.dirty = true;
             }
@@ -319,7 +319,7 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
         });
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         // ---- time
         theme::section(ui, app.tr("Thời gian (HH:MM)", "Time (HH:MM)"));
         ui.horizontal(|ui| {
@@ -659,10 +659,10 @@ fn map_toolbar(app: &mut App, ui: &mut egui::Ui) {
             app.st.set("sym_r", json!(app.m.sym_r));
         }
         ui.separator();
-        if ui.selectable_label(app.m.zoom_mode, app.tr("🔍 Phóng to", "🔍 Zoom")).on_hover_text(app.tr("Kéo chuột trái để khoanh vùng cần phóng to", "Drag with the left mouse button to box-zoom into an area")).clicked() {
+        if ui.selectable_label(app.m.zoom_mode, app.tr("Phóng to", "Zoom")).on_hover_text(app.tr("Kéo chuột trái để khoanh vùng cần phóng to", "Drag with the left mouse button to box-zoom into an area")).clicked() {
             app.m.zoom_mode = true;
         }
-        if ui.selectable_label(!app.m.zoom_mode, app.tr("✋ Kéo", "✋ Pan")).on_hover_text(app.tr("Kéo chuột trái để di chuyển bản đồ (chuột phải luôn kéo được)", "Drag with the left mouse button to pan (the right button always pans)")).clicked() {
+        if ui.selectable_label(!app.m.zoom_mode, app.tr("Kéo", "Pan")).on_hover_text(app.tr("Kéo chuột trái để di chuyển bản đồ (chuột phải luôn kéo được)", "Drag with the left mouse button to pan (the right button always pans)")).clicked() {
             app.m.zoom_mode = false;
         }
         if ui.button(app.tr("Quay lại", "Back")).on_hover_text(app.tr("Quay lại vùng xem trước", "Back to the previous view")).clicked() {
@@ -1177,8 +1177,8 @@ fn map_canvas(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     if box_mode {
         if let (Some(s), Some(p)) = (app.m.drag_start, resp.interact_pointer_pos()) {
             let b = Rect::from_two_pos(s, p);
-            painter.rect_filled(b, 0.0, Color32::from_rgba_unmultiplied(57, 135, 229, 40));
-            painter.rect_stroke(b, 0.0, Stroke::new(1.0, Color32::from_rgb(57, 135, 229)), egui::StrokeKind::Middle);
+            painter.rect_filled(b, 0.0, crate::theme::SEL_C.gamma_multiply(0.16));
+            painter.rect_stroke(b, 0.0, Stroke::new(1.0, crate::theme::SEL_C), egui::StrokeKind::Middle);
         }
     }
     // ---- time scrollbar with defect density
@@ -1277,8 +1277,8 @@ fn draw_vscroll(app: &App, painter: &egui::Painter, r: Rect) {
         b = c + 6.0;
     }
     let th = Rect::from_min_max(Pos2::new(r.left() + 1.0, a), Pos2::new(r.right() - 1.0, b));
-    painter.rect_filled(th, 0.0, Color32::from_rgba_unmultiplied(57, 135, 229, 90));
-    painter.rect_stroke(th, 0.0, Stroke::new(2.0, Color32::from_rgb(57, 135, 229)), egui::StrokeKind::Middle);
+    painter.rect_filled(th, 0.0, crate::theme::SEL_C.gamma_multiply(0.35));
+    painter.rect_stroke(th, 0.0, Stroke::new(2.0, crate::theme::SEL_C), egui::StrokeKind::Middle);
 }
 
 // ---------------------------------------------------------------- defects list
@@ -1496,7 +1496,7 @@ pub fn big_image_window(app: &mut App, ctx: &egui::Context) {
                         let h = hmax.min(sz.y * 2.0);
                         let r = ui.add(egui::Image::new((t.id(), Vec2::new(h * sz.x / sz.y.max(1.0), h))));
                         if k == focus {
-                            ui.painter().rect_stroke(r.rect, 0.0, Stroke::new(2.0, Color32::from_rgb(57, 135, 229)), egui::StrokeKind::Outside);
+                            ui.painter().rect_stroke(r.rect, 0.0, Stroke::new(2.0, crate::theme::SEL_C), egui::StrokeKind::Outside);
                         }
                         ui.label(RichText::new(&labels[k]).small());
                     });

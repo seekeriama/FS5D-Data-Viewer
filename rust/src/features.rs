@@ -85,10 +85,10 @@ pub fn section(app: &mut App, _ctx: &egui::Context, ui: &mut egui::Ui, mosaic: b
     let title = match &app.detail.feats {
         Some((b, _)) if !b.is_empty() => format!(
             "{} — {}",
-            app.tr("Đặc trưng (features)", "Features"),
+            app.tr("Đặc trưng", "Features"),
             b.iter().map(|x| format!("{} {}", x.values.len(), app.tr("giá trị", "values"))).collect::<Vec<_>>().join(" + ")
         ),
-        _ => app.tr("Đặc trưng (features)", "Features").to_string(),
+        _ => app.tr("Đặc trưng", "Features").to_string(),
     };
     let r = egui::CollapsingHeader::new(title).id_salt(if mosaic { "mfeat" } else { "feat" }).default_open(was_open).show(ui, |ui| {
         if app.detail.feats.is_none() {

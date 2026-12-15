@@ -107,7 +107,7 @@ defect library. Two builds, same results:
 - **Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.
 - **AI suggest**: runs the model on the selected defects, or on all shown ones when nothing is selected (only those
-  it has not looked at yet; Cancel stops it). Each tile gets a badge at the top right: purple **AI Void 97%** when the
+  it has not looked at yet; Cancel stops it). Each tile gets a badge at the top right: blue **AI Void 97%** when the
   probability reaches the threshold of that type, grey **AI ? Dirt 55%** when it is uncertain. A type whose threshold
   could not reach the target precision in training is always uncertain. Images are read by 8 threads (the best number measured on a 100 Mbps share; more were slower) while the model
   runs, and the status line ends with the speed: defects per second and how long the model waited for images (a high
