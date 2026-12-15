@@ -5,8 +5,9 @@
 //!                      output  prob  f32 [N, classes] (softmax)
 //!   model.json         classes, per-type thresholds, input description, cross-validation figures
 //! Two engines, chosen when building: tract (pure Rust, CPU only, nothing to install; feature `cpu`, the default) or
-//! ONNX Runtime with DirectML (feature `gpu`: any DirectX 12 GPU, else the CPU; onnxruntime.dll and DirectML.dll
-//! next to the exe). Both give the same probabilities (float rounding apart). When the model is loaded, the GPU
+//! ONNX Runtime (feature `gpu`): with DirectML on Windows (any DirectX 12 GPU, else the CPU; onnxruntime.dll and
+//! DirectML.dll next to the exe) or with WebGPU on Linux (Dawn on Vulkan: any GPU with a Vulkan driver, else the
+//! CPU). Both give the same probabilities (float rounding apart). When the model is loaded, the GPU
 //! answers on a few synthetic defects are compared with the CPU ones: a GPU that is wrong for whole batches (seen on
 //! an Intel integrated GPU: only the first image of each batch was right) runs one image at a time, a GPU still wrong
 //! is not used.
@@ -284,6 +285,31 @@ mod engine {
         }
     }
 
+    /// Name of the graphics API for the device text: DirectML on Windows, WebGPU (Vulkan) elsewhere.
+    #[cfg(windows)]
+    macro_rules! gpu_api {
+        () => {
+            "DirectML"
+        };
+    }
+    #[cfg(not(windows))]
+    macro_rules! gpu_api {
+        () => {
+            "WebGPU"
+        };
+    }
+
+    #[cfg(windows)]
+    fn gpu_provider() -> ort::ep::ExecutionProviderDispatch {
+        ep::DirectML::default().build().error_on_failure()
+    }
+    /// Linux: ONNX Runtime's WebGPU provider (Dawn on Vulkan), any GPU with a Vulkan driver. The default NHWC layout
+    /// gave wrong probabilities on an AMD RX 6600 XT (RADV); NCHW matches the CPU exactly.
+    #[cfg(not(windows))]
+    fn gpu_provider() -> ort::ep::ExecutionProviderDispatch {
+        ep::WebGPU::default().with_preferred_layout(ep::webgpu::PreferredLayout::NCHW).build().error_on_failure()
+    }
+
     fn env() -> Result<&'static ort::environment::Environment, String> {
         static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
         ENV.get_or_init(|| ort::init().with_name("fs5d").build().map_err(|e| e.to_string())).as_ref().map_err(|e| e.clone())
@@ -297,10 +323,10 @@ mod engine {
             let build = |gpu: bool, batch: usize| -> Result<Engine, String> {
                 let mut b = Session::builder(env).map_err(|e| e.to_string())?;
                 if gpu {
-                    // DirectML needs these two off
+                    // DirectML needs these two off (WebGPU is run the same way)
                     b = b.with_memory_pattern(false).map_err(|e| e.to_string())?;
                     b = b.with_parallel_execution(false).map_err(|e| e.to_string())?;
-                    b = b.with_execution_providers([ep::DirectML::default().build().error_on_failure()]).map_err(|e| e.to_string())?;
+                    b = b.with_execution_providers([gpu_provider()]).map_err(|e| e.to_string())?;
                 }
                 b = b.with_dimension_override("n", batch as i64).map_err(|e| e.to_string())?;
                 let s = b.commit_from_file(path).map_err(|e| e.to_string())?;
@@ -323,10 +349,10 @@ mod engine {
             let Ok(gpu) = build(true, BATCH) else { return Ok((cpu, "CPU (ONNX Runtime)".into())) };
             let ok = |e: &Engine| super::run_inputs(e, &probe, channels, crop).map(|g| super::same_probs(&want, &g)).unwrap_or(false);
             let gpu = if ok(&gpu) {
-                Some((gpu, "GPU (DirectML)"))
+                Some((gpu, concat!("GPU (", gpu_api!(), ")")))
             } else {
                 drop(gpu);
-                build(true, 1).ok().filter(|e| ok(e)).map(|e| (e, "GPU (DirectML, 1 at a time)"))
+                build(true, 1).ok().filter(|e| ok(e)).map(|e| (e, concat!("GPU (", gpu_api!(), ", 1 at a time)")))
             };
             let Some((gpu, name)) = gpu else { return Ok((cpu, "CPU (ONNX Runtime; the GPU gave wrong results)".into())) };
             // the faster of the two: an integrated GPU, above all one that must run one image at a time, can be
