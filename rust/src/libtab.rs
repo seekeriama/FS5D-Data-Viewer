@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 pub const OK_C: Color32 = crate::app::OK_C;
 pub const CHG_C: Color32 = Color32::from_rgb(0xe0, 0x8a, 0x1e);
-const SEL_C: Color32 = Color32::from_rgb(57, 135, 229);
+use crate::theme::SEL_C;
 const MULTI_C: Color32 = Color32::from_rgb(0xf0, 0xdc, 0x00);
 const MAX_DROP: usize = 5000;
 
@@ -934,11 +934,10 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     let cap_y = rect.bottom() - 11.0;
                     let f = egui::FontId::proportional(11.0);
                     let tc = ui.visuals().text_color();
-                    let g = p.layout_no_wrap(cap, f.clone(), tc);
-                    let gt = p.layout_no_wrap(tm, f, ui.visuals().weak_text_color());
+                    let gt = p.layout_no_wrap(tm, f.clone(), ui.visuals().weak_text_color());
                     let tx = rect.left() + 6.0;
-                    let maxw = rect.width() - 12.0 - gt.size().x;
-                    p.with_clip_rect(egui::Rect::from_min_size(egui::pos2(tx, rect.top()), Vec2::new(maxw.max(10.0), rect.height()))).galley(egui::pos2(tx, cap_y - g.size().y / 2.0), g, tc);
+                    let g = crate::theme::one_line(&p, cap, f, tc, rect.width() - 16.0 - gt.size().x);
+                    p.galley(egui::pos2(tx, cap_y - g.size().y / 2.0), g, tc);
                     p.galley(egui::pos2(rect.right() - 4.0 - gt.size().x, cap_y - gt.size().y / 2.0), gt, tc);
                     tile_rects.push(rect);
                     if let Some(br) = band_rect {

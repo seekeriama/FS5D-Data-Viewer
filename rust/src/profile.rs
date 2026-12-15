@@ -476,7 +476,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     }
                 }
             }
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             // Mean trend with Min..Max band; click selects the nearest row
             ui.horizontal_wrapped(|ui| {
                 ui.strong(app.tr("Xu hướng Mean (dải Min…Max) theo thứ tự đo", "Mean trend (Min…Max band) in measuring order"));

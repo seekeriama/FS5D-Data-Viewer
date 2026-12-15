@@ -807,14 +807,14 @@ impl App {
                 }
                 ui.add_space(8.0);
                 if self.admin {
-                    if ui.button(self.tr("🔓 Admin · Đăng xuất", "🔓 Admin · Log out")).on_hover_text(self.tr("Đang đăng nhập Admin (QA)", "Logged in as admin (QA)")).clicked() {
+                    if crate::theme::dot_button(ui, OK_C, self.tr("Admin · Đăng xuất", "Admin · Log out")).on_hover_text(self.tr("Đang đăng nhập Admin (QA)", "Logged in as admin (QA)")).clicked() {
                         self.admin = false;
                         self.full_admin = false;
                         if matches!(self.tab, Tab::Library | Tab::Classify | Tab::CutSim) {
                             self.tab = Tab::Map;
                         }
                     }
-                } else if ui.button("🔒 Admin").on_hover_text(self.tr("Đăng nhập Admin", "Admin login")).clicked() {
+                } else if crate::theme::dot_button(ui, ui.visuals().weak_text_color(), "Admin").on_hover_text(self.tr("Đăng nhập Admin", "Admin login")).clicked() {
                     self.login = Some((String::new(), String::new(), String::new(), true, crate::login::new_challenge()));
                 }
                 ui.add_space(8.0);
@@ -852,7 +852,7 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(self.tr("Đóng gói (Export pack)…", "Export pack…")).on_hover_text(self.tr("Gộp MySQL + ảnh lỗi thành file .fs5d.zip để chép sang máy khác", "Pack MySQL + defect images into .fs5d.zip files to copy to another PC")).clicked() {
+                if ui.button(self.tr("Đóng gói…", "Export pack…")).on_hover_text(self.tr("Gộp MySQL + ảnh lỗi thành file .fs5d.zip để chép sang máy khác", "Pack MySQL + defect images into .fs5d.zip files to copy to another PC")).clicked() {
                     crate::packexp::show(self);
                 }
             });

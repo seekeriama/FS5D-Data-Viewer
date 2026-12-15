@@ -621,7 +621,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut start: Option<Plan> = None;
     let mut save_st: Vec<(&str, serde_json::Value)> = vec![];
     let cur_period = app.period.as_ref().map(|p| p.folder.display().to_string());
-    egui::Window::new(tr("Đóng gói dữ liệu (Export pack)", "Export pack"))
+    egui::Window::new(tr("Đóng gói dữ liệu", "Export pack"))
         .open(&mut open)
         .default_width(640.0)
         .resizable(true)
@@ -798,7 +798,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         if ui.button(if paused { tr("▶ Tiếp tục", "▶ Resume") } else { tr("⏸ Tạm dừng", "⏸ Pause") }).clicked() {
                             e.ctl.pause.store(!paused, Ordering::Relaxed);
                         }
-                        if ui.button(tr("✖ Huỷ", "✖ Cancel")).clicked() {
+                        if ui.button(tr("Huỷ", "Cancel")).clicked() {
                             e.ctl.cancel.store(true, Ordering::Relaxed);
                             e.ctl.pause.store(false, Ordering::Relaxed);
                         }

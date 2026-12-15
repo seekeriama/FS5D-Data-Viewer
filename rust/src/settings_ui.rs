@@ -22,7 +22,7 @@ pub struct SetUi {
 fn admin_section(ui: &mut egui::Ui, title: &str, admin: bool, vi: bool, body: impl FnOnce(&mut egui::Ui)) {
     section(ui, title, |ui| {
         if !admin {
-            ui.label(RichText::new(crate::app::tr(vi, "🔒 Chỉ Admin mới thay đổi được mục này (nút 🔒 Admin ở thanh trên cùng).", "🔒 Only the admin can change this (🔒 Admin button in the top bar).")).small().weak());
+            ui.label(RichText::new(crate::app::tr(vi, "Chỉ Admin mới thay đổi được mục này (nút Admin ở thanh trên cùng).", "Only the admin can change this (Admin button in the top bar).")).small().weak());
         }
         ui.add_enabled_ui(admin, body);
     });
@@ -337,7 +337,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         });
 
         // ---------- feature name lists ----------
-        let t = app.tr("Danh sách tên đặc trưng (features)", "Feature name lists");
+        let t = app.tr("Danh sách tên đặc trưng", "Feature name lists");
         let adm = app.admin;
         admin_section(ui, t, adm, vi, |ui| {
             ui.label(RichText::new(app.tr(

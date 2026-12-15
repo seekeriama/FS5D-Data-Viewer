@@ -363,7 +363,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                     ch = true;
                 }
             }
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             ui.strong("Lanes");
             ch |= ui.checkbox(&mut app.cut.auto_lanes, "as many as fit").changed();
             if !app.cut.auto_lanes {
@@ -379,13 +379,13 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 .add(egui::DragValue::new(&mut app.cut.lay.offset).range(-5000.0..=5000.0).speed(1.0).suffix(" mm"))
                 .on_hover_text("Shift of the lanes from the centre of the net ribbon; + = towards lane 1 (left on the map)")
                 .changed();
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             ui.strong("First cross cut at");
             ch |= ui
                 .add(egui::DragValue::new(&mut app.cut.lay.start).range(0.0..=1.0e8).speed(10.0).suffix(" mm"))
                 .on_hover_text("Distance along the ribbon from the start of the period (DW 0)")
                 .changed();
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             if ui.button("From the period's knives").on_hover_text("Take plate width, lane count, offset and length from the real length knives and cross cuts of this period").clicked() {
                 if let Some(k) = app.k.clone() {
                     let (dw_lo, dw_hi) = crate::stats::filtered_dw_range(app);
@@ -427,7 +427,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             if ui.checkbox(&mut app.cut.show_map, "Show the virtual knives on the Rolling Defect Map").changed() {
                 app.m.raster = None;
             }
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             ui.label("Heat map cell");
             ch |= ui.add(egui::DragValue::new(&mut app.cut.cell).range(10.0..=2000.0).speed(1.0).suffix(" mm")).changed();
         });
@@ -551,7 +551,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                         }
                     });
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             ui.strong("Plates by number of defects");
             let mut hist = vec![0u32; HIST_MAX + 1];
             hist[0] = clean_total as u32;

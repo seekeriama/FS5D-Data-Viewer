@@ -767,7 +767,7 @@ fn body(app: &mut App, d: std::sync::Arc<crate::data::Defects>, ui: &mut egui::U
                     });
                 });
         });
-        ui.add_space(10.0);
+        ui.add_space(12.0);
 
         // ---- across the ribbon: 100 mm strips; density uses strip area = filtered ribbon length × 0.1 m
         ui.horizontal(|ui| {
@@ -792,10 +792,10 @@ fn body(app: &mut App, d: std::sync::Arc<crate::data::Defects>, ui: &mut egui::U
             dec,
             240.0,
         );
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         if !c.inplate.is_empty() {
             plate_heat(app, ui, &c.inplate);
-            ui.add_space(10.0);
+            ui.add_space(12.0);
         }
         ui.strong(app.tr("Ma trận Type × Class (theo bộ lọc hiện tại)", "Type × Class matrix (current filter)"));
         let cls = app.f.classes.clone();

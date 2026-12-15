@@ -38,35 +38,38 @@ mod xlsx_read;
 
 use eframe::egui;
 
-/// Segoe UI on Windows (clear Vietnamese text), DejaVu Sans on Linux; egui's fonts stay as fallback (emoji).
+/// Interface font: Segoe UI on Windows (clear Vietnamese text), the embedded Noto Sans everywhere else and when
+/// Segoe UI is missing, so the program looks the same on every machine. DejaVu Sans and egui's fonts stay as
+/// fallback (symbols, emoji).
 pub fn setup_fonts(ctx: &egui::Context) {
+    use std::sync::Arc;
     let mut fonts = egui::FontDefinitions::default();
-    let cands: &[&str] = if cfg!(windows) {
-        &["C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\tahoma.ttf", "C:\\Windows\\Fonts\\arial.ttf"]
+    let load = |files: &[&str]| -> Option<Vec<u8>> { files.iter().find_map(|f| std::fs::read(f).ok()) };
+    let (regular, bold): (Vec<u8>, Vec<u8>) = if cfg!(windows) {
+        (
+            load(&["C:\\Windows\\Fonts\\segoeui.ttf"]).unwrap_or_else(|| NOTO_REGULAR.to_vec()),
+            load(&["C:\\Windows\\Fonts\\seguisb.ttf"]).unwrap_or_else(|| NOTO_BOLD.to_vec()),
+        )
     } else {
-        &["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"]
+        (NOTO_REGULAR.to_vec(), NOTO_BOLD.to_vec())
     };
-    for c in cands {
-        if let Ok(b) = std::fs::read(c) {
-            fonts.font_data.insert("ui".into(), std::sync::Arc::new(egui::FontData::from_owned(b)));
-            fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui".into());
-            break;
-        }
-    }
-    // semibold headings; without such a font file the family is the normal one
+    fonts.font_data.insert("ui".into(), Arc::new(egui::FontData::from_owned(regular)));
+    // DejaVu Sans only for the symbols Noto Sans lacks (arrows, ≥ ≤, bullets, check marks)
+    fonts.font_data.insert("ui-symbols".into(), Arc::new(egui::FontData::from_static(DEJAVU)));
+    let prop = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+    prop.insert(0, "ui".into());
+    prop.insert(1, "ui-symbols".into());
+    // semibold headings
     let mut semibold = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
-    let cands: &[&str] = if cfg!(windows) {
-        &["C:\\Windows\\Fonts\\seguisb.ttf", "C:\\Windows\\Fonts\\tahomabd.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"]
-    } else {
-        &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"]
-    };
-    if let Some(b) = cands.iter().find_map(|c| std::fs::read(c).ok()) {
-        fonts.font_data.insert("ui-semibold".into(), std::sync::Arc::new(egui::FontData::from_owned(b)));
-        semibold.insert(0, "ui-semibold".into());
-    }
+    fonts.font_data.insert("ui-semibold".into(), Arc::new(egui::FontData::from_owned(bold)));
+    semibold.insert(0, "ui-semibold".into());
     fonts.families.insert(egui::FontFamily::Name(theme::SEMIBOLD.into()), semibold);
     ctx.set_fonts(fonts);
 }
+
+const NOTO_REGULAR: &[u8] = include_bytes!("../assets/fonts/NotoSans-Regular.ttf");
+const NOTO_BOLD: &[u8] = include_bytes!("../assets/fonts/NotoSans-Bold.ttf");
+const DEJAVU: &[u8] = include_bytes!("../assets/fonts/DejaVuSans.ttf");
 
 fn dump(args: &[String]) {
     use myisam::Value;
