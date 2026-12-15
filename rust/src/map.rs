@@ -83,7 +83,6 @@ pub fn apply_filter(app: &mut App) {
     app.f.dirty = false;
     let n = d.n;
     let mut m = vec![false; n];
-    let smin: f32 = app.f.size_min.trim().replace(',', ".").parse().unwrap_or(0.0);
     let t1 = parse_hhmm(&app.f.t1).flatten().map(|s| hhmm_to_rel(app, s));
     let mut t2 = parse_hhmm(&app.f.t2).flatten().map(|s| hhmm_to_rel(app, s));
     if let (Some(a), Some(b)) = (t1, t2) {
@@ -117,9 +116,6 @@ pub fn apply_filter(app: &mut App) {
                 _ => continue,
             }
         } else if !app.f.type_on.get(t).copied().unwrap_or(false) || !cls_ok[d.cls[i] as usize] {
-            continue;
-        }
-        if smin > 0.0 && d.w[i].max(d.l[i]) < smin {
             continue;
         }
         if !cam_all && !cam_ok[d.cam[i] as usize] {
@@ -161,7 +157,6 @@ fn reset_filter(app: &mut App) {
     app.f.cam_on.values_mut().for_each(|v| *v = true);
     app.f.lane_on.values_mut().for_each(|v| *v = true);
     app.f.hilite.clear();
-    app.f.size_min.clear();
     app.f.t1.clear();
     app.f.t2.clear();
     app.f.dirty = true;
@@ -323,16 +318,6 @@ pub fn filter_panel(app: &mut App, ui: &mut egui::Ui) {
                     app.f.dirty = true;
                 }
             }
-        });
-        ui.add_space(10.0);
-        // ---- size
-        theme::section(ui, app.tr("Kích thước (mm)", "Size (mm)"));
-        ui.horizontal(|ui| {
-            ui.label("≥");
-            if ui.add(egui::TextEdit::singleline(&mut app.f.size_min).desired_width(70.0).hint_text("0")).changed() {
-                app.f.dirty = true;
-            }
-            ui.label(RichText::new("max(W,L)").weak().small());
         });
         ui.add_space(10.0);
         // ---- time
@@ -539,7 +524,7 @@ pub fn sel_bar(app: &mut App, ui: &mut egui::Ui) {
     }
     ui.label(format!("{} {} {}", app.tr("Đã chọn", "Selected"), fmt_int(app.msel.len() as i64, app.vi), app.tr("lỗi", "defects")))
         .on_hover_text(app.tr("Ctrl + bấm: thêm/bỏ một lỗi · Shift + bấm: chọn liền một dải", "Ctrl + click: add/remove a defect · Shift + click: select a range"));
-    if ui.small_button(app.tr("⬇ Xuất CSV", "⬇ Export CSV")).clicked() {
+    if ui.small_button(app.tr("Xuất CSV", "Export CSV")).clicked() {
         let d = app.d.clone().unwrap();
         let mut rows: Vec<usize> = app.msel.iter().copied().collect();
         rows.sort_by(|&a, &b| d.t[a].total_cmp(&d.t[b]));
@@ -680,7 +665,7 @@ fn map_toolbar(app: &mut App, ui: &mut egui::Ui) {
         if ui.selectable_label(!app.m.zoom_mode, app.tr("✋ Kéo", "✋ Pan")).on_hover_text(app.tr("Kéo chuột trái để di chuyển bản đồ (chuột phải luôn kéo được)", "Drag with the left mouse button to pan (the right button always pans)")).clicked() {
             app.m.zoom_mode = false;
         }
-        if ui.button(app.tr("↺ Quay lại", "↺ Back")).on_hover_text(app.tr("Quay lại vùng xem trước", "Back to the previous view")).clicked() {
+        if ui.button(app.tr("Quay lại", "Back")).on_hover_text(app.tr("Quay lại vùng xem trước", "Back to the previous view")).clicked() {
             if let Some(v) = app.m.hist.pop() {
                 app.m.view = v;
             }
@@ -1574,10 +1559,10 @@ pub fn detail_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui, mosai
         );
         ui.horizontal(|ui| {
             let has_img = app.detail.img.as_ref().map(|x| !x.tex.is_empty()).unwrap_or(false);
-            if has_img && ui.button(app.tr("⬇ Xuất .bin", "⬇ Export .bin")).on_hover_text(app.tr("Tải về file .bin của lỗi này (6 kênh ảnh + đặc trưng)", "Save this defect as a .bin file (6 image channels + features)")).clicked() {
+            if has_img && ui.button(app.tr("Xuất .bin", "Export .bin")).on_hover_text(app.tr("Tải về file .bin của lỗi này (6 kênh ảnh + đặc trưng)", "Save this defect as a .bin file (6 image channels + features)")).clicked() {
                 crate::export::export_bin(app, ctx, i);
             }
-            if ui.button(app.tr("⬇ Xuất CSV", "⬇ Export CSV")).on_hover_text(app.tr("Tải về file CSV của lỗi này, giống file xuất từ DataViewer nhà máy", "Download this defect as CSV, like the plant DataViewer export")).clicked() {
+            if ui.button(app.tr("Xuất CSV", "Export CSV")).on_hover_text(app.tr("Tải về file CSV của lỗi này, giống file xuất từ DataViewer nhà máy", "Download this defect as CSV, like the plant DataViewer export")).clicked() {
                 crate::export::export_csv(app, ctx, vec![i]);
             }
         });

@@ -339,7 +339,7 @@ fn ai_bar(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.strong("AI");
         if ui
-            .add_enabled(!busy, egui::Button::new("📂 Model…"))
+            .add_enabled(!busy, egui::Button::new("Model…"))
             .on_hover_text(app.tr("Chọn thư mục model đã huấn luyện (defect_model.onnx + model.json)", "Choose a model folder made by the training (defect_model.onnx + model.json)"))
             .clicked()
         {

@@ -105,7 +105,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                 "Pick a period folder (with .frm/.MYD/.MYI files), a <period>.db.fs5d.zip pack, or a parent folder that holds many periods — searched 3 levels deep. Image packs (.fs5d.zip) next to the period are used automatically.",
             )).weak());
             ui.horizontal(|ui| {
-                if ui.button(app.tr("📂 Chọn thư mục…", "📂 Choose folder…")).clicked() {
+                if ui.button(app.tr("Chọn thư mục…", "Choose folder…")).clicked() {
                     let mut d = rfd::FileDialog::new();
                     if let Some(r) = app.data_root() {
                         d = d.set_directory(r);
@@ -114,7 +114,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
                         open_folder(app, &f);
                     }
                 }
-                if ui.button(app.tr("📂 Mở file pack…", "📂 Open pack file…")).on_hover_text(app.tr("Mở file <period>.db.fs5d.zip trực tiếp, không cần giải nén", "Open a <period>.db.fs5d.zip file directly, no extracting")).clicked() {
+                if ui.button(app.tr("Mở file pack…", "Open pack file…")).on_hover_text(app.tr("Mở file <period>.db.fs5d.zip trực tiếp, không cần giải nén", "Open a <period>.db.fs5d.zip file directly, no extracting")).clicked() {
                     let mut d = rfd::FileDialog::new().add_filter("FS5D pack", &["zip"]);
                     if let Some(r) = app.data_root() {
                         d = d.set_directory(r);
@@ -163,7 +163,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             )).weak());
             ui.add(egui::TextEdit::multiline(&mut app.image_roots_text).desired_rows(3).desired_width(f32::INFINITY));
             ui.horizontal(|ui| {
-                if ui.button(app.tr("➕ Thêm thư mục…", "➕ Add folder…")).clicked() {
+                if ui.button(app.tr("Thêm thư mục…", "Add folder…")).clicked() {
                     if let Some(f) = rfd::FileDialog::new().pick_folder() {
                         if !app.image_roots_text.trim().is_empty() {
                             app.image_roots_text.push('\n');
@@ -346,7 +346,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             )).weak());
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut app.setui.list_name).hint_text(crate::app::tr(app.vi, "Tên danh sách (tùy chọn)", "List name (optional)")).desired_width(200.0));
-                if ui.button(app.tr("➕ Thêm file…", "➕ Add file…")).clicked() {
+                if ui.button(app.tr("Thêm file…", "Add file…")).clicked() {
                     if let Some(f) = rfd::FileDialog::new().add_filter("Text / CSV", &["txt", "csv"]).pick_file() {
                         match std::fs::read(&f) {
                             Ok(b) => {
@@ -446,7 +446,7 @@ pub fn ui(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
         // ---------- one .bin file ----------
         let t = app.tr("Xem một file .bin", "View one .bin file");
         section(ui, t, |ui| {
-            if ui.button(app.tr("📂 Chọn file .bin…", "📂 Choose a .bin file…")).clicked() {
+            if ui.button(app.tr("Chọn file .bin…", "Choose a .bin file…")).clicked() {
                 if let Some(f) = rfd::FileDialog::new().add_filter("FS5D defect", &["bin"]).pick_file() {
                     crate::mosaic::open_bin_file(app, f.display().to_string());
                 }

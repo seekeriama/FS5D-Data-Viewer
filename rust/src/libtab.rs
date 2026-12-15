@@ -1120,11 +1120,11 @@ fn keys(app: &mut App, ctx: &egui::Context) {
 fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     // toolbar
     ui.horizontal_wrapped(|ui| {
-        if ui.button("➕ New").on_hover_text("Create a new library (a folder)").clicked() {
+        if ui.button("New").on_hover_text("Create a new library (a folder)").clicked() {
             let parent = default_parent(app);
             app.lib.dlg = Some(Dlg::New { name: String::new(), parent, err: String::new() });
         }
-        if ui.button("📂 Load").on_hover_text("Open an existing library folder").clicked() {
+        if ui.button("Load").on_hover_text("Open an existing library folder").clicked() {
             load_dialog(app);
         }
         let has = app.lib.lib.is_some();
@@ -1133,7 +1133,7 @@ fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             app.lib.dlg = Some(Dlg::Rename { name, err: String::new() });
         }
         ui.add_enabled_ui(has, |ui| {
-            ui.menu_button("⬇ Export", |ui| {
+            ui.menu_button("Export", |ui| {
                 if ui.button("Defect list with features (.csv)…").clicked() {
                     ui.close_menu();
                     export_csv(app, ctx);
@@ -1173,10 +1173,10 @@ fn drop_panel(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             });
         });
         let can_undo = app.lib.lib.as_ref().map(|l| !l.undo.is_empty()).unwrap_or(false);
-        if ui.add_enabled(can_undo, egui::Button::new("↺ Undo drop")).on_hover_text("Ctrl+Z").clicked() {
+        if ui.add_enabled(can_undo, egui::Button::new("Undo drop")).on_hover_text("Ctrl+Z").clicked() {
             undo(app);
         }
-        if ui.add_enabled(has && !app.lib.sel.is_empty(), egui::Button::new("🗑 Remove")).on_hover_text("Remove the selected defects from the library (Delete key)").clicked() {
+        if ui.add_enabled(has && !app.lib.sel.is_empty(), egui::Button::new("Remove")).on_hover_text("Remove the selected defects from the library (Delete key)").clicked() {
             ask_remove(app);
         }
     });
@@ -1450,7 +1450,7 @@ fn ai_section(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.strong("AI");
         let busy = app.ai.loading || app.ai.run.is_some();
-        if ui.add_enabled(!busy, egui::Button::new("📂 Model…")).on_hover_text("Choose a model folder made by the training (defect_model.onnx + model.json)").clicked() {
+        if ui.add_enabled(!busy, egui::Button::new("Model…")).on_hover_text("Choose a model folder made by the training (defect_model.onnx + model.json)").clicked() {
             aiui::pick(app);
         }
         if app.ai.loading {
@@ -1485,7 +1485,7 @@ fn ai_section(app: &mut App, ui: &mut egui::Ui) {
         } else {
             "Works on the open period: in the library, check the suggestions and drop the defects on a type yourself.".to_string()
         };
-        if ui.add_enabled(can_acc, egui::Button::new("✔ Accept suggestions")).on_hover_text(tip).clicked() {
+        if ui.add_enabled(can_acc, egui::Button::new("Accept suggestions")).on_hover_text(tip).clicked() {
             ai_accept(app);
         }
         if let Some((_, _, c)) = &app.ai.run {
