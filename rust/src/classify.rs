@@ -64,6 +64,8 @@ pub(crate) struct CsvData {
     pub(crate) version: u64,
     /// rows in the file
     pub(crate) total: usize,
+    /// which key columns were found and how many cells were empty
+    pub(crate) note: String,
 }
 
 /// A column the tree can use: an ISRA feature (position in the feature block) or a number field of the record.
@@ -281,8 +283,8 @@ fn strip_type_prefix(s: &str) -> &str {
 
 /// Rows of a DataViewer-layout CSV: the defect columns up to "Angle aligned BBox", then the feature columns until the
 /// first trailer column. Target type = the "Target type" column when it has a value, else the scanner type.
-/// Returns (rows, feature names, rows without feature values, rows in the file).
-pub(crate) fn read_csv_rows(text: &str) -> Result<(Vec<Row>, Vec<String>, usize, usize), String> {
+/// Returns (rows, feature names, rows without feature values, rows in the file, note on the key columns).
+pub(crate) fn read_csv_rows(text: &str) -> Result<(Vec<Row>, Vec<String>, usize, usize, String), String> {
     let mut t = parse_csv(text).into_iter();
     let head = t.next().ok_or("The file is empty.")?;
     let head: Vec<String> = head.into_iter().map(|h| h.trim().to_string()).collect();
@@ -320,13 +322,27 @@ pub(crate) fn read_csv_rows(text: &str) -> Result<(Vec<Row>, Vec<String>, usize,
         let fields = (0..f0).map(|k| (head[k].clone(), r.get(k).map(|c| c.trim().to_string()).unwrap_or_default())).collect();
         rows.push(Row { uuid, target, fs_hex, values, fields, scanner, defect_id: cell(did).parse().unwrap_or(0) });
     }
-    Ok((rows, names, none, total))
+    let empty = |f: &dyn Fn(&Row) -> bool| rows.iter().filter(|r| f(r)).count();
+    let col = |name: &str, k: Option<usize>, n_empty: usize| match k {
+        None => format!("{name}: not found"),
+        Some(_) if n_empty > 0 => format!("{name}: {n_empty} empty"),
+        Some(_) => format!("{name}: ok"),
+    };
+    let note = [
+        col("Type Name", tn, empty(&|r: &Row| r.scanner.is_empty())),
+        col("Target type", tc, 0).replace(": ok", ": used where filled"),
+        col("Feature Set UUID", fc, empty(&|r: &Row| r.fs_hex.is_empty())),
+        format!("{} features", names.len()),
+        format!("{} defects without a target", empty(&|r: &Row| r.target.is_empty())),
+    ]
+    .join(" · ");
+    Ok((rows, names, none, total, note))
 }
 
 /// Use a CSV file instead of the library (None = back to the library).
 pub(crate) fn set_csv(app: &mut App, f: Option<PathBuf>) {
     let v = app.cls.csv.as_ref().map(|c| c.version).unwrap_or(0) + 1;
-    app.cls.csv = f.map(|path| CsvData { name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), path, version: v, total: 0 });
+    app.cls.csv = f.map(|path| CsvData { name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), path, version: v, total: 0, note: String::new() });
     app.cls.csv_err = None;
     app.cls.loaded_for = None;
     app.cls.tree = None;
@@ -352,9 +368,10 @@ fn load_csv(app: &mut App) {
             app.cls.loading = false;
             app.cls.loaded_for = Some(key);
             match r {
-                Ok((rows, names, none, total)) => {
+                Ok((rows, names, none, total, note)) => {
                     if let Some(c) = app.cls.csv.as_mut() {
                         c.total = total;
+                        c.note = note;
                     }
                     app.cls.csv_err = None;
                     let nf = names.len();
@@ -866,6 +883,9 @@ fn left(app: &mut App, ui: &mut egui::Ui) {
     if let Some(c) = &app.cls.csv {
         ui.label(&c.name).on_hover_text(c.path.display().to_string());
         ui.label(RichText::new(format!("{} defects, {} with feature values", c.total, app.cls.rows.len())).weak().small());
+        if !c.note.is_empty() {
+            ui.label(RichText::new(&c.note).weak().small());
+        }
         if ui.small_button("Reload").on_hover_text("Read the file again (after editing it in Excel)").clicked() {
             let p = c.path.clone();
             set_csv(app, Some(p));
@@ -2007,7 +2027,8 @@ mod tests {
             "{}\r\n2026.11.17 17:24:26,76fa8a09-90f2-480a-811b-37ab193e26ad,(T 338 / 11) Top_Tin,0f5d0000-0000-0000-0000-00009e070000,2.73,0.000,0.5,\"1\",,\r\nx,bbbb,Bubble,,1,0,1,2,m,Stone\r\nx,cccc,Bubble,,1,0,,,,\r\n",
             head.join(",")
         );
-        let (rows, names, none, total) = super::read_csv_rows(&text).unwrap();
+        let (rows, names, none, total, note) = super::read_csv_rows(&text).unwrap();
+        assert!(note.contains("Type Name: ok"), "{note}");
         assert_eq!(names, vec!["F a", "F b"]);
         assert_eq!((rows.len(), none, total), (2, 1, 3));
         assert_eq!(rows[0].uuid, "76FA8A09-90F2-480A-811B-37AB193E26AD");
