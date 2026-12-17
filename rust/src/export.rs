@@ -74,13 +74,25 @@ fn image_rect(d: &Row) -> (f64, f64, f64, f64) {
 
 /// The 47 defect fields of the DataViewer export.
 fn head_fields(d: &Row, fb: Option<&FeatureBlock>) -> Vec<(&'static str, String)> {
+    head_fields_opt(d, fb, false)
+}
+
+/// `blank_missing`: a field that is not in `d` gives an empty cell instead of 0 (library defects imported from a
+/// Toolkit drop have only the few fields of their .bin file).
+fn head_fields_opt(d: &Row, fb: Option<&FeatureBlock>, blank_missing: bool) -> Vec<(&'static str, String)> {
+    let has = |k: &str| !blank_missing || d.iter().any(|(n, v)| n == k && !matches!(v, Value::Null));
+    let geo = has("MechanicalCenterCW") && has("MechanicalCenterDW");
     let (il, it, iw, ih) = image_rect(d);
     let pr = gi(d, "Priority");
     let tn = gs(d, "TypeName");
     let dt = gs(d, "Time").replace('-', ".");
     let (mcx, mcy) = (gf(d, "MechanicalCenterCW"), gf(d, "MechanicalCenterDW"));
-    let i = |k: &str| gi(d, k).to_string();
-    let f = |k: &str, n: usize| ff(gf(d, k), n);
+    let i = |k: &str| if has(k) { gi(d, k).to_string() } else { String::new() };
+    let f = |k: &str, n: usize| if has(k) { ff(gf(d, k), n) } else { String::new() };
+    let g = |v: f64, n: usize| if geo { ff(v, n) } else { String::new() };
+    let gb = |k: &str, v: f64| if geo && has(k) { ff(v, 2) } else { String::new() };
+    let img = geo && has("ImageCenterCW");
+    let ir = |v: f64| if img { ff(v, 2) } else { String::new() };
     vec![
         ("Date and Time", dt.clone()),
         ("Date", dt.chars().take(10).collect()),
@@ -93,14 +105,14 @@ fn head_fields(d: &Row, fb: Option<&FeatureBlock>) -> Vec<(&'static str, String)
         ("Defect UUID", gs(d, "UUID").to_lowercase()),
         ("Camera Bank ID", f("Reserved3", 3)),
         ("Camera ID", f("Reserved4", 3)),
-        ("Mechanical Pos. CD", ff(mcx, 2)),
-        ("Mechanical Pos. MD", ff(mcy, 2)),
+        ("Mechanical Pos. CD", g(mcx, 2)),
+        ("Mechanical Pos. MD", g(mcy, 2)),
         ("Mechanical B.Box Left", f("MechanicalBoundingBoxLeft", 2)),
         ("Mechanical B.Box Top", f("MechanicalBoundingBoxTop", 2)),
         ("Material Pos. CD", f("MaterialCenterCW", 2)),
         ("Material Pos. MD", f("MaterialCenterDW", 2)),
-        ("Material B.Box Left", ff(gf(d, "MechanicalBoundingBoxLeft") - mcx, 2)),
-        ("Material B.Box Top", ff(gf(d, "MechanicalBoundingBoxTop") - mcy, 2)),
+        ("Material B.Box Left", gb("MechanicalBoundingBoxLeft", gf(d, "MechanicalBoundingBoxLeft") - mcx)),
+        ("Material B.Box Top", gb("MechanicalBoundingBoxTop", gf(d, "MechanicalBoundingBoxTop") - mcy)),
         ("Width", f("MechanicalBoundingBoxWidth", 2)),
         ("Length", f("MechanicalBoundingBoxLength", 2)),
         ("Area", f("MechanicalArea", 2)),
@@ -111,10 +123,10 @@ fn head_fields(d: &Row, fb: Option<&FeatureBlock>) -> Vec<(&'static str, String)
         ("Class ID", gs(d, "ClassUUID").to_lowercase()),
         ("Image Center CD", f("ImageCenterCW", 2)),
         ("Image Center MD", f("ImageCenterDW", 2)),
-        ("Image B.Box Left", ff(il, 2)),
-        ("Image B.Box Top", ff(it, 2)),
-        ("Image B.Box Width", ff(iw, 2)),
-        ("Image B.Box Length", ff(ih, 2)),
+        ("Image B.Box Left", ir(il)),
+        ("Image B.Box Top", ir(it)),
+        ("Image B.Box Width", ir(iw)),
+        ("Image B.Box Length", ir(ih)),
         ("Image Area", f("ImageArea", 2)),
         ("Image Diagonal", f("ImageDiagonal", 2)),
         ("Channel", i("Channel")),
@@ -187,6 +199,20 @@ pub fn single_csv(d: &Row, fb: Option<&FeatureBlock>, nl: &Option<NameList>, pla
 /// `plates`: plate cells per item ("" if none) when the Plate ID option is on; `ai`: AI cells per item (missing = empty),
 /// always the last columns.
 pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, plates: Option<&[Vec<String>]>, ai: &[[String; 4]]) -> Vec<u8> {
+    to_cp1252(&table_csv_ext(items, nl, plates, ai, &[], &[], false))
+}
+
+/// `table_csv` with `extra` columns (`extra_hdr`, one cell list per item) after the AI columns; `blank_missing` see
+/// `head_fields_opt`. Used by the Library export so its columns line up with the image-list export.
+pub fn table_csv_ext(
+    items: &[(Row, Option<FeatureBlock>)],
+    nl: &Option<NameList>,
+    plates: Option<&[Vec<String>]>,
+    ai: &[[String; 4]],
+    extra_hdr: &[&str],
+    extra: &[Vec<String>],
+    blank_missing: bool,
+) -> String {
     let head: Vec<&str> = head_fields(&vec![], None).into_iter().map(|(k, _)| k).collect();
     let mut cols: Vec<(String, usize, Vec<(String, Option<usize>)>)> = vec![];
     for (_, fb) in items {
@@ -204,9 +230,10 @@ pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, p
         hdr.extend(PLATE_COLS.iter().map(|s| s.to_string()));
     }
     hdr.extend(crate::aiui::AI_COLS.iter().map(|s| s.to_string()));
+    hdr.extend(extra_hdr.iter().map(|s| esc(s)));
     let mut out = vec![hdr.join(",")];
     for (k, (d, fb)) in items.iter().enumerate() {
-        let mut row: Vec<String> = head_fields(d, fb.as_ref()).into_iter().map(|(_, v)| esc(&v)).collect();
+        let mut row: Vec<String> = head_fields_opt(d, fb.as_ref(), blank_missing).into_iter().map(|(_, v)| esc(&v)).collect();
         for (name, n, labs) in &cols {
             match fb {
                 Some(b) if &b.name == name && b.values.len() == *n => row.extend(labs.iter().zip(&b.values).map(|((_, dec), v)| fv(*v, *dec))),
@@ -223,9 +250,13 @@ pub fn table_csv(items: &[(Row, Option<FeatureBlock>)], nl: &Option<NameList>, p
             Some(c) => row.extend(c.iter().map(|v| esc(v))),
             None => row.extend(std::iter::repeat_n(String::new(), crate::aiui::AI_COLS.len())),
         }
+        if !extra_hdr.is_empty() {
+            let c = extra.get(k);
+            row.extend((0..extra_hdr.len()).map(|j| c.and_then(|c| c.get(j)).map(|v| esc(v)).unwrap_or_default()));
+        }
         out.push(row.join(","));
     }
-    to_cp1252(&(out.join("\r\n") + "\r\n"))
+    out.join("\r\n") + "\r\n"
 }
 
 pub fn defect_features(p: &Period, did: i64) -> Option<FeatureBlock> {

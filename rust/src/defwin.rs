@@ -95,6 +95,14 @@ fn load(app: &mut App) {
                         return;
                     }
                     let mut fields = side.as_ref().map(crate::library::side_fields).unwrap_or_default();
+                    // side files keep floats at full precision; show 4 decimals like the period detail panel
+                    for (_, v) in fields.iter_mut() {
+                        if v.split_once('.').is_some_and(|(_, d)| d.len() > 4) {
+                            if let Ok(x) = v.parse::<f64>() {
+                                *v = format!("{:.4}", x);
+                            }
+                        }
+                    }
                     if fields.is_empty() {
                         fields = vec![
                             ("UUID".into(), e.uuid.clone()),
