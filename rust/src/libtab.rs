@@ -41,7 +41,9 @@ pub enum Dlg {
     New { name: String, parent: String, err: String },
     Rename { name: String, err: String },
     RenameType { from: String, to: String, err: String },
-    Remove { idx: Vec<usize> },
+    /// `armed` turns true once Enter and Delete are both up, so the Delete press that opened the dialog
+    /// (or a held key) does not confirm it at once.
+    Remove { idx: Vec<usize>, armed: bool },
 }
 
 
@@ -73,6 +75,8 @@ pub struct LibUi {
     band: Option<(egui::Pos2, BTreeSet<usize>)>,
     pub status: String,
     cols: usize,
+    /// full rows of tiles that fit in the grid's height (PageUp / PageDown step)
+    page_rows: usize,
     pub scroll_to: Option<usize>,
     open_gen: u64,
     tried_last: bool,
@@ -116,6 +120,7 @@ impl LibUi {
             band: None,
             status: String::new(),
             cols: 1,
+            page_rows: 1,
             scroll_to: None,
             open_gen: 0,
             tried_last: false,
@@ -472,7 +477,11 @@ pub fn build_item(
         crate::export::build_bin(p, &fields, imgs.path.as_deref(), imgs.source, &imgs.channels, &imgs.image_rows).ok().map(|x| x.0)
     };
     let fb = crate::export::defect_features(p, get("DefectId").as_i64().unwrap_or(0)).or(imgs.features.clone());
-    let ftxt: Vec<(String, String)> = fields.iter().map(|(k, v)| (k.clone(), map::val_text(v))).collect();
+    // full precision (the defect window rounds for display), so the CSV export gives the same numbers as the image list
+    let ftxt: Vec<(String, String)> = fields
+        .iter()
+        .map(|(k, v)| (k.clone(), if let crate::myisam::Value::Float(_) = v { v.to_text() } else { map::val_text(v) }))
+        .collect();
     let f = |k: &str| get(k).as_f64().unwrap_or(f64::NAN);
     let entry = Entry {
         uuid: uuid.clone(),
@@ -505,7 +514,7 @@ fn ask_remove(app: &mut App) {
         app.lib.status = "None of the selected defects is in the library.".into();
         return;
     }
-    app.lib.dlg = Some(Dlg::Remove { idx });
+    app.lib.dlg = Some(Dlg::Remove { idx, armed: false });
 }
 
 pub fn undo(app: &mut App) {
@@ -843,6 +852,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let tile_h = h_img + 22.0;
     let cols = ((ui.available_width() - gap) / (tile_w + gap)).floor().max(1.0) as usize;
     app.lib.cols = cols;
+    app.lib.page_rows = ((ui.available_height() + gap) / (tile_h + gap)).floor().max(1.0) as usize;
     let n = app.lib.list.len();
     if n == 0 {
         let t = match (app.lib.source, app.lib.lib.is_some()) {
@@ -1057,7 +1067,17 @@ fn keys(app: &mut App, ctx: &egui::Context) {
     let (num, del, esc, enter, dir) = ctx.input(|i| {
         let num = type_key_pressed(i);
         let cols = app.lib.cols as isize;
-        let dir = if i.key_pressed(egui::Key::ArrowRight) {
+        let page = cols * app.lib.page_rows as isize;
+        let all = app.lib.list.len() as isize;
+        let dir = if i.key_pressed(egui::Key::PageDown) {
+            page
+        } else if i.key_pressed(egui::Key::PageUp) {
+            -page
+        } else if i.key_pressed(egui::Key::End) {
+            all
+        } else if i.key_pressed(egui::Key::Home) {
+            -all
+        } else if i.key_pressed(egui::Key::ArrowRight) {
             1
         } else if i.key_pressed(egui::Key::ArrowLeft) {
             -1
@@ -1637,12 +1657,16 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                 });
             });
         }
-        Dlg::Remove { idx } => {
+        Dlg::Remove { idx, armed } => {
+            let key_ok = *armed && ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Delete));
+            if !ctx.input(|i| i.key_down(egui::Key::Enter) || i.key_down(egui::Key::Delete)) {
+                *armed = true;
+            }
             win("Remove from library").show(ctx, |ui| {
                 ui.label(format!("Remove {} defect{} from the library? Their copied files are deleted.", idx.len(), if idx.len() == 1 { "" } else { "s" }));
                 ui.label(RichText::new("Undo drop (Ctrl+Z) can bring them back while the program is open.").small().weak());
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Remove").color(crate::app::ERR_C)).clicked() {
+                    if ui.button(RichText::new("Remove").color(crate::app::ERR_C)).on_hover_text("Enter or Delete").clicked() || key_ok {
                         if let Some(l) = app.lib.lib.as_mut() {
                             let (n, errs) = l.remove(idx);
                             app.lib.status = format!("Removed {} defect{}. Ctrl+Z undoes.{}", n, if n == 1 { "" } else { "s" }, if errs.is_empty() { String::new() } else { format!(" Problems: {}", errs.join("; ")) });
@@ -1651,7 +1675,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                         app.lib.invalidate();
                         close = true;
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    if ui.button("Cancel").on_hover_text("Esc").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         close = true;
                     }
                 });
@@ -1700,12 +1724,45 @@ pub fn open_folder(p: &Path) {
     let _ = std::process::Command::new("xdg-open").arg(p).spawn();
 }
 
-fn csv_q(s: &str) -> String {
-    if s.contains([',', '"', '\r', '\n']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_string()
+/// Library columns added after the image-list columns in the "Defect list with features" export.
+const LIB_COLS: [&str; 5] = ["Target type", "Comment", "Period", "DefectId", "File"];
+
+/// Defect row of a library entry for `export::table_csv_ext`: the side file's `defect` fields as values (text that
+/// reads as a number becomes a number, "NULL" / "" = no value), plus what the entry itself knows when the side file
+/// lacks it (Toolkit imports have only their .bin header fields).
+fn side_row(e: &library::Entry, fields: &[(String, String)]) -> Vec<(String, crate::myisam::Value)> {
+    use crate::myisam::Value;
+    let val = |t: &str| {
+        let t = t.trim();
+        if t.is_empty() || t == "NULL" {
+            Value::Null
+        } else if let Ok(v) = t.parse::<i64>() {
+            Value::Int(v)
+        } else if let Ok(v) = t.parse::<f64>() {
+            Value::Float(v)
+        } else {
+            Value::Str(t.to_string())
+        }
+    };
+    let mut row: Vec<(String, Value)> = fields.iter().map(|(k, v)| (if k == "DefectUUID" { "UUID".to_string() } else { k.clone() }, val(v))).collect();
+    let mut fill = |k: &str, v: Value| {
+        if matches!(v, Value::Null) {
+            return;
+        }
+        match row.iter_mut().find(|(n, _)| n == k) {
+            Some((_, x)) if !matches!(x, Value::Null) => {}
+            Some((_, x)) => *x = v,
+            None => row.push((k.to_string(), v)),
+        }
+    };
+    fill("UUID", Value::Str(e.uuid.clone()));
+    fill("Time", val(&e.time));
+    fill("TypeName", if e.scanner.is_empty() { Value::Null } else { Value::Str(e.scanner.clone()) });
+    fill("ClassName", if e.class.is_empty() { Value::Null } else { Value::Str(e.class.clone()) });
+    if e.camera >= 0 {
+        fill("Camera", Value::Int(e.camera));
     }
+    row
 }
 
 fn export_csv(app: &mut App, ctx: &egui::Context) {
@@ -1719,53 +1776,24 @@ fn export_csv(app: &mut App, ctx: &egui::Context) {
     app.toast(ctx, "Creating the file…");
     app.spawn(
         move || -> Result<PathBuf, String> {
-            let mut names: Option<Vec<String>> = None;
-            let mut rows = vec![];
+            // Same columns as the image-list export (export::table_csv), then the library's own columns.
+            let mut items = vec![];
+            let mut ai = vec![];
+            let mut extra = vec![];
             for e in &entries {
                 let side = if e.side.is_empty() { None } else { std::fs::read(dir.join(&e.side)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) };
                 let fb = side.as_ref().and_then(library::side_features);
-                if names.is_none() {
-                    if let Some(b) = &fb {
-                        names = Some(crate::features::names_for(&nl, b));
-                    }
-                }
-                rows.push((e, fb));
+                let fields = side.as_ref().map(library::side_fields).unwrap_or_default();
+                items.push((side_row(e, &fields), fb));
+                ai.push(if e.ai_model.is_empty() {
+                    Default::default()
+                } else {
+                    [e.ai_model.clone(), e.ai_type.clone(), if e.ai_conf.is_finite() { format!("{:.1}", e.ai_conf * 100.0) } else { String::new() }, String::new()]
+                });
+                extra.push(vec![e.target.clone(), e.comment.clone(), e.period.clone(), e.defect_id.to_string(), e.file.clone().unwrap_or_default()]);
             }
-            let names = names.unwrap_or_default();
-            let mut s = String::from("\u{feff}Defect UUID,File,Date and Time,Period,DefectId,Scanner type,Class,Target type,Comment,Camera,Length,Width,Area");
-            for n in &names {
-                s += ",";
-                s += &csv_q(n);
-            }
-            s += "\r\n";
-            let num = |v: f64| if v.is_finite() { format!("{}", v) } else { String::new() };
-            for (e, fb) in rows {
-                s += &[
-                    e.uuid.to_lowercase(),
-                    csv_q(e.file.as_deref().unwrap_or("")),
-                    csv_q(&e.time),
-                    csv_q(&e.period),
-                    e.defect_id.to_string(),
-                    csv_q(&e.scanner),
-                    csv_q(&e.class),
-                    csv_q(&e.target),
-                    csv_q(&e.comment),
-                    e.camera.to_string(),
-                    num(e.length),
-                    num(e.width),
-                    num(e.area),
-                ]
-                .join(",");
-                if let Some(b) = fb {
-                    if b.values.len() == names.len() {
-                        for v in &b.values {
-                            s += ",";
-                            s += &num(*v);
-                        }
-                    }
-                }
-                s += "\r\n";
-            }
+            let body = crate::export::table_csv_ext(&items, &nl, None, &ai, &LIB_COLS, &extra, true);
+            let s = format!("\u{feff}{}", body);
             std::fs::write(&path, s.as_bytes()).map_err(|e| e.to_string())?;
             Ok(path)
         },

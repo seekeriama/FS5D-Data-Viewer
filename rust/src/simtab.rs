@@ -62,8 +62,8 @@ struct Run {
     auto: AutoCheck,
     /// number -> label for the recipe numbers used (app name, Toolkit list name)
     labels: Vec<(i64, usize, String, String)>,
-    /// library version the rows were read from (a change in the library runs the simulation again)
-    lib_version: u64,
+    /// library / CSV (and its version) the rows were read from (a change runs the simulation again)
+    data: Option<(PathBuf, u64)>,
 }
 
 impl Run {
@@ -194,6 +194,19 @@ pub struct SimUi {
     status: String,
 }
 
+impl SimUi {
+    /// Forget the results (the data source changed).
+    pub fn clear_run(&mut self) {
+        self.run = None;
+        self.stats = None;
+        self.sel.clear();
+        self.anchor = None;
+        self.values = None;
+        self.result_cmp = None;
+        self.status.clear();
+    }
+}
+
 pub fn open(app: &mut App) {
     if app.cls.sim.is_none() {
         let src = if crate::classify::current_recipe(app).is_some() {
@@ -247,13 +260,14 @@ fn run(app: &mut App) {
         let sets = sim::rule_sets(&doc, si)?;
         let defects: Vec<(&str, &[f64], &[(String, String)])> = app.cls.rows.iter().map(|r| (r.fs_hex.as_str(), &r.values[..], &r.fields[..])).collect();
         let auto = sim::auto_check(&sets, &fsets, off, &defects, &verified(app));
-        let ent: BTreeMap<String, (usize, i64, String)> = app.lib.lib.as_ref().map(|l| l.entries.iter().map(|e| (e.uuid.clone(), (e.key, e.defect_id, e.scanner.clone()))).collect()).unwrap_or_default();
+        let csv = app.cls.csv.is_some();
+        let ent: BTreeMap<String, (usize, i64, String)> = app.lib.lib.as_ref().filter(|_| !csv).map(|l| l.entries.iter().map(|e| (e.uuid.clone(), (e.key, e.defect_id, e.scanner.clone()))).collect()).unwrap_or_default();
         let rows = app
             .cls
             .rows
             .iter()
             .map(|r| {
-                let (key, defect_id, scanner) = ent.get(&r.uuid).cloned().unwrap_or((usize::MAX, 0, String::new()));
+                let (key, defect_id, scanner) = ent.get(&r.uuid).cloned().unwrap_or((usize::MAX, r.defect_id, r.scanner.clone()));
                 ResRow { key, defect_id, uuid: r.uuid.clone(), target: r.target.clone(), scanner, all: sim::matches(&sets, off, &sim::Defect { feats: &r.values, fields: &r.fields }) }
             })
             .collect();
@@ -265,8 +279,8 @@ fn run(app: &mut App) {
                 (i, n, mine, tk.get(&i).cloned().unwrap_or_default())
             })
             .collect();
-        let lib_version = app.lib.lib.as_ref().map(|l| l.version).unwrap_or(0);
-        Ok(Run { recipe: name, fs_hex: fs, sets, rows, auto, labels, lib_version })
+        let data = crate::classify::data_key(app);
+        Ok(Run { recipe: name, fs_hex: fs, sets, rows, auto, labels, data })
     })();
     let s = app.cls.sim.as_mut().unwrap();
     match res {
@@ -424,7 +438,7 @@ fn export(app: &mut App) {
     let Some(s) = app.cls.sim.as_ref() else { return };
     let (Some(r), Some(st)) = (s.run.as_ref(), s.stats.as_ref()) else { return };
     let base = r.recipe.split(" (+").next().unwrap_or(&r.recipe).trim_end_matches(".xml").trim_end_matches(".XML").to_string();
-    let lib = app.lib.lib.as_ref().map(|l| l.name.clone()).unwrap_or_default();
+    let lib = crate::classify::data_name(app);
     let name = format!("Simulation_{}_{}_{}.xlsx", crate::library::safe_name(&base), crate::library::safe_name(&lib), stamp());
     let mut dlg = rfd::FileDialog::new().add_filter("Excel", &["xlsx"]).set_file_name(&name);
     if let Some(d) = app.st.str("sim_dir").filter(|p| std::path::Path::new(p).is_dir()) {
@@ -491,7 +505,7 @@ fn export(app: &mut App) {
             vec![Cell::S("Engine".into()), Cell::S("FS5D Viewer simulate.rs (same rules as fs5d_sim.py)".into())],
             vec![Cell::S("Type classification".into()), Cell::S(r.recipe.clone())],
             vec![Cell::S("Feature set".into()), Cell::S(r.fs_hex.clone())],
-            vec![Cell::S("Library".into()), Cell::S(lib)],
+            vec![Cell::S(if app.cls.csv.is_some() { "CSV file" } else { "Library" }.into()), Cell::S(lib)],
             vec![Cell::S("Defects".into()), Cell::N(r.rows.len() as f64)],
             vec![Cell::S("Type rule sets".into()), Cell::N(r.sets.len() as f64)],
             vec![Cell::S("Feature offset".into()), Cell::N(offset(app) as f64)],
@@ -527,8 +541,8 @@ struct Acts {
 /// The whole Classification tab while the simulation is shown.
 pub fn view(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     // the library changed (here or in the Library tab): run again once its rows are read
-    let lv = app.lib.lib.as_ref().map(|l| l.version);
-    let stale = app.cls.sim.as_ref().and_then(|s| s.run.as_ref()).map(|r| Some(r.lib_version) != lv).unwrap_or(false);
+    let lv = crate::classify::data_key(app);
+    let stale = app.cls.sim.as_ref().and_then(|s| s.run.as_ref()).map(|r| r.data != lv).unwrap_or(false);
     if stale && crate::classify::rows_ready(app) {
         run(app);
     }
@@ -547,7 +561,11 @@ pub fn view(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
             return;
         }
         if matches!(tab, Tab::List | Tab::Mosaic) {
-            edit_bar(app, ui, &mut e);
+            if app.cls.csv.is_some() {
+                ui.label(RichText::new("Defects from a CSV file: no images, and the target types can only be changed in the file (column “Target type”, then Reload).").weak().small());
+            } else {
+                edit_bar(app, ui, &mut e);
+            }
         }
         match tab {
             Tab::Stats => stats_tab(app.cls.sim.as_mut().unwrap(), ui),
@@ -561,7 +579,7 @@ pub fn view(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     });
     // keys on Defect List / Mosaic View (same as the Library tab), when no text field has the focus
     let tab = app.cls.sim.as_ref().unwrap().tab;
-    if matches!(tab, Tab::List | Tab::Mosaic) && !ctx.wants_keyboard_input() && app.lib.dlg.is_none() {
+    if matches!(tab, Tab::List | Tab::Mosaic) && !ctx.wants_keyboard_input() && app.lib.dlg.is_none() && app.cls.csv.is_none() {
         ctx.input(|i| {
             if let Some(k) = crate::libtab::type_key_pressed(i) {
                 e.target = Some(k);
@@ -1178,7 +1196,7 @@ fn do_edit(app: &mut App, e: EditAct) {
         let idx = sel_idx(app);
         if !idx.is_empty() {
             // the Library tab's confirm dialog (it is shown on every tab)
-            app.lib.dlg = Some(crate::libtab::Dlg::Remove { idx });
+            app.lib.dlg = Some(crate::libtab::Dlg::Remove { idx, armed: false });
         }
     }
     if e.undo {

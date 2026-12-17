@@ -56,6 +56,8 @@ pub struct Mosaic {
     /// (AI suggestions generation, AI filter) the list was built with
     ai_key: Option<(u64, AiShow)>,
     pub cols: usize,
+    /// full rows of tiles that fit in the grid's height (PageUp / PageDown step)
+    page_rows: usize,
     thumbs: HashMap<usize, Thumb>,
     lru: VecDeque<usize>,
     queue: Arc<(Mutex<Vec<Req>>, Condvar)>,
@@ -131,6 +133,7 @@ impl Mosaic {
             ai_show: AiShow::All,
             ai_key: None,
             cols: 1,
+            page_rows: 1,
             thumbs: HashMap::new(),
             lru: VecDeque::new(),
             queue,
@@ -308,8 +311,18 @@ fn keys(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let cols = app.mos.cols as isize;
+    let page = cols * app.mos.page_rows as isize;
+    let all = app.mos.list.len() as isize;
     let d = ctx.input(|i| {
-        if i.key_pressed(egui::Key::ArrowRight) {
+        if i.key_pressed(egui::Key::PageDown) {
+            page
+        } else if i.key_pressed(egui::Key::PageUp) {
+            -page
+        } else if i.key_pressed(egui::Key::End) {
+            all
+        } else if i.key_pressed(egui::Key::Home) {
+            -all
+        } else if i.key_pressed(egui::Key::ArrowRight) {
             1
         } else if i.key_pressed(egui::Key::ArrowLeft) {
             -1
@@ -478,6 +491,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let tile_h = h_img + 22.0;
     let cols = ((ui.available_width() - gap) / (tile_w + gap)).floor().max(1.0) as usize;
     app.mos.cols = cols;
+    app.mos.page_rows = ((ui.available_height() + gap) / (tile_h + gap)).floor().max(1.0) as usize;
     let n = app.mos.list.len();
     let nrows = n.div_ceil(cols);
     let mut sa = egui::ScrollArea::vertical().auto_shrink([false, false]);
