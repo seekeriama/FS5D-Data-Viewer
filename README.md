@@ -61,6 +61,11 @@ to recipe, including changes not exported yet) on the library defects and **give
 FS5D_Simulator** (verified on 664/664 defects with recipe V3.4). No more round trip through ISRA Toolkit → Excel →
 simulation software.
 
+- **Data** (left panel of the Classification tab): **Library** or **CSV file…**, a defect list CSV such as the image
+  list **Export CSV**, the Library **Defect list with features** or an ISRA DataViewer CSV. The decision tree and
+  Simulate then use the defects of the file (no images; the target type is the `Target type` column, else the
+  scanner's type, so Simulate shows what a recipe changes compared with the scanner). **Reload** reads the file again
+  after editing it in Excel.
 - Takes the whole tab; **← Decision tree** goes back (the result is kept).
 - **Classification Rate** box: > 95 % dark green, > 90 % light green, > 80 % yellow, otherwise red.
 - **Classification Statistics**: result × target matrix like the Dr. Schenk PHC (numbered classes, correct cells
