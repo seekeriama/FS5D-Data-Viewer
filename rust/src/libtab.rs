@@ -41,7 +41,9 @@ pub enum Dlg {
     New { name: String, parent: String, err: String },
     Rename { name: String, err: String },
     RenameType { from: String, to: String, err: String },
-    Remove { idx: Vec<usize> },
+    /// `armed` turns true once Enter and Delete are both up, so the Delete press that opened the dialog
+    /// (or a held key) does not confirm it at once.
+    Remove { idx: Vec<usize>, armed: bool },
 }
 
 
@@ -73,6 +75,8 @@ pub struct LibUi {
     band: Option<(egui::Pos2, BTreeSet<usize>)>,
     pub status: String,
     cols: usize,
+    /// full rows of tiles that fit in the grid's height (PageUp / PageDown step)
+    page_rows: usize,
     pub scroll_to: Option<usize>,
     open_gen: u64,
     tried_last: bool,
@@ -116,6 +120,7 @@ impl LibUi {
             band: None,
             status: String::new(),
             cols: 1,
+            page_rows: 1,
             scroll_to: None,
             open_gen: 0,
             tried_last: false,
@@ -509,7 +514,7 @@ fn ask_remove(app: &mut App) {
         app.lib.status = "None of the selected defects is in the library.".into();
         return;
     }
-    app.lib.dlg = Some(Dlg::Remove { idx });
+    app.lib.dlg = Some(Dlg::Remove { idx, armed: false });
 }
 
 pub fn undo(app: &mut App) {
@@ -847,6 +852,7 @@ fn grid(app: &mut App, ctx: &egui::Context, ui: &mut egui::Ui) {
     let tile_h = h_img + 22.0;
     let cols = ((ui.available_width() - gap) / (tile_w + gap)).floor().max(1.0) as usize;
     app.lib.cols = cols;
+    app.lib.page_rows = ((ui.available_height() + gap) / (tile_h + gap)).floor().max(1.0) as usize;
     let n = app.lib.list.len();
     if n == 0 {
         let t = match (app.lib.source, app.lib.lib.is_some()) {
@@ -1061,7 +1067,17 @@ fn keys(app: &mut App, ctx: &egui::Context) {
     let (num, del, esc, enter, dir) = ctx.input(|i| {
         let num = type_key_pressed(i);
         let cols = app.lib.cols as isize;
-        let dir = if i.key_pressed(egui::Key::ArrowRight) {
+        let page = cols * app.lib.page_rows as isize;
+        let all = app.lib.list.len() as isize;
+        let dir = if i.key_pressed(egui::Key::PageDown) {
+            page
+        } else if i.key_pressed(egui::Key::PageUp) {
+            -page
+        } else if i.key_pressed(egui::Key::End) {
+            all
+        } else if i.key_pressed(egui::Key::Home) {
+            -all
+        } else if i.key_pressed(egui::Key::ArrowRight) {
             1
         } else if i.key_pressed(egui::Key::ArrowLeft) {
             -1
@@ -1641,12 +1657,16 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                 });
             });
         }
-        Dlg::Remove { idx } => {
+        Dlg::Remove { idx, armed } => {
+            let key_ok = *armed && ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Delete));
+            if !ctx.input(|i| i.key_down(egui::Key::Enter) || i.key_down(egui::Key::Delete)) {
+                *armed = true;
+            }
             win("Remove from library").show(ctx, |ui| {
                 ui.label(format!("Remove {} defect{} from the library? Their copied files are deleted.", idx.len(), if idx.len() == 1 { "" } else { "s" }));
                 ui.label(RichText::new("Undo drop (Ctrl+Z) can bring them back while the program is open.").small().weak());
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Remove").color(crate::app::ERR_C)).clicked() {
+                    if ui.button(RichText::new("Remove").color(crate::app::ERR_C)).on_hover_text("Enter or Delete").clicked() || key_ok {
                         if let Some(l) = app.lib.lib.as_mut() {
                             let (n, errs) = l.remove(idx);
                             app.lib.status = format!("Removed {} defect{}. Ctrl+Z undoes.{}", n, if n == 1 { "" } else { "s" }, if errs.is_empty() { String::new() } else { format!(" Problems: {}", errs.join("; ")) });
@@ -1655,7 +1675,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                         app.lib.invalidate();
                         close = true;
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    if ui.button("Cancel").on_hover_text("Esc").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         close = true;
                     }
                 });

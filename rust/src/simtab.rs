@@ -1196,7 +1196,7 @@ fn do_edit(app: &mut App, e: EditAct) {
         let idx = sel_idx(app);
         if !idx.is_empty() {
             // the Library tab's confirm dialog (it is shown on every tab)
-            app.lib.dlg = Some(crate::libtab::Dlg::Remove { idx });
+            app.lib.dlg = Some(crate::libtab::Dlg::Remove { idx, armed: false });
         }
     }
     if e.undo {
