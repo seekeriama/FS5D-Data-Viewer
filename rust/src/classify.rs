@@ -58,7 +58,9 @@ pub(crate) struct Row {
 
 /// A defect list CSV used instead of the library (image-list Export CSV, the Library export, ISRA DataViewer CSV).
 pub(crate) struct CsvData {
+    /// the first file (key of the data); `files` = every file chosen, read one after the other
     pub(crate) path: PathBuf,
+    pub(crate) files: Vec<PathBuf>,
     pub(crate) name: String,
     /// bumped on every (re)load, so the tree and the simulation start again
     pub(crate) version: u64,
@@ -218,7 +220,7 @@ pub(crate) fn data_key(app: &App) -> Option<(PathBuf, u64)> {
 /// Name of the data source, for file names and the Excel exports.
 pub(crate) fn data_name(app: &App) -> String {
     match &app.cls.csv {
-        Some(c) => c.name.trim_end_matches(".csv").trim_end_matches(".CSV").to_string(),
+        Some(c) => c.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() + if c.files.len() > 1 { "_etc" } else { "" },
         None => app.lib.lib.as_ref().map(|l| l.name.clone()).unwrap_or_default(),
     }
 }
@@ -283,8 +285,9 @@ fn strip_type_prefix(s: &str) -> &str {
 
 /// Rows of a DataViewer-layout CSV: the defect columns up to "Angle aligned BBox", then the feature columns until the
 /// first trailer column. Target type = the "Target type" column when it has a value, else the scanner type.
-/// Returns (rows, feature names, rows without feature values, rows in the file, note on the key columns).
-pub(crate) fn read_csv_rows(text: &str) -> Result<(Vec<Row>, Vec<String>, usize, usize, String), String> {
+/// Returns (rows, feature names, rows without feature values, rows in the file, found: Type Name / Target type /
+/// Feature Set UUID columns).
+pub(crate) fn read_csv_rows(text: &str) -> Result<(Vec<Row>, Vec<String>, usize, usize, [bool; 3]), String> {
     let mut t = parse_csv(text).into_iter();
     let head = t.next().ok_or("The file is empty.")?;
     let head: Vec<String> = head.into_iter().map(|h| h.trim().to_string()).collect();
@@ -322,27 +325,69 @@ pub(crate) fn read_csv_rows(text: &str) -> Result<(Vec<Row>, Vec<String>, usize,
         let fields = (0..f0).map(|k| (head[k].clone(), r.get(k).map(|c| c.trim().to_string()).unwrap_or_default())).collect();
         rows.push(Row { uuid, target, fs_hex, values, fields, scanner, defect_id: cell(did).parse().unwrap_or(0) });
     }
+    Ok((rows, names, none, total, [tn.is_some(), tc.is_some(), fc.is_some()]))
+}
+
+/// Note on the key columns of the CSV rows: found / empty cells.
+fn csv_note(rows: &[Row], nf: usize, found: [bool; 3], dups: usize) -> String {
     let empty = |f: &dyn Fn(&Row) -> bool| rows.iter().filter(|r| f(r)).count();
-    let col = |name: &str, k: Option<usize>, n_empty: usize| match k {
-        None => format!("{name}: not found"),
-        Some(_) if n_empty > 0 => format!("{name}: {n_empty} empty"),
-        Some(_) => format!("{name}: ok"),
+    let col = |name: &str, ok: bool, n_empty: usize| match (ok, n_empty) {
+        (false, _) => format!("{name}: not found"),
+        (true, 0) => format!("{name}: ok"),
+        (true, n) => format!("{name}: {n} empty"),
     };
-    let note = [
-        col("Type Name", tn, empty(&|r: &Row| r.scanner.is_empty())),
-        col("Target type", tc, 0).replace(": ok", ": used where filled"),
-        col("Feature Set UUID", fc, empty(&|r: &Row| r.fs_hex.is_empty())),
-        format!("{} features", names.len()),
+    let mut v = vec![
+        col("Type Name", found[0], empty(&|r: &Row| r.scanner.is_empty())),
+        if found[1] { "Target type: used where filled".to_string() } else { "Target type: not found (scanner type used)".to_string() },
+        col("Feature Set UUID", found[2], empty(&|r: &Row| r.fs_hex.is_empty())),
+        format!("{nf} features"),
         format!("{} defects without a target", empty(&|r: &Row| r.target.is_empty())),
-    ]
-    .join(" · ");
+    ];
+    if dups > 0 {
+        v.push(format!("{dups} duplicate Defect UUIDs left out"));
+    }
+    v.join(" · ")
+}
+
+/// Read and join several CSV files (same feature columns); a defect UUID seen before is left out.
+/// Returns (rows, feature names, rows without features, rows in the files, note).
+pub(crate) fn read_csv_files(files: &[PathBuf]) -> Result<(Vec<Row>, Vec<String>, usize, usize, String), String> {
+    let (mut rows, mut names, mut none, mut total, mut found, mut dups) = (Vec::<Row>::new(), Vec::<String>::new(), 0, 0, [true; 3], 0);
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for (k, f) in files.iter().enumerate() {
+        let b = std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?;
+        let fname = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (r, n, no, t, fd) = read_csv_rows(&crate::util::decode_text_file(&b)).map_err(|e| format!("{fname}: {e}"))?;
+        if k == 0 {
+            names = n;
+        } else if n != names {
+            return Err(format!("{fname} has other feature columns ({}) than the first file ({}). Export the files with the same feature list.", n.len(), names.len()));
+        }
+        for x in 0..3 {
+            found[x] &= fd[x];
+        }
+        none += no;
+        total += t;
+        for row in r {
+            if seen.insert(row.uuid.clone()) {
+                rows.push(row);
+            } else {
+                dups += 1;
+            }
+        }
+    }
+    let note = csv_note(&rows, names.len(), found, dups);
     Ok((rows, names, none, total, note))
 }
 
-/// Use a CSV file instead of the library (None = back to the library).
-pub(crate) fn set_csv(app: &mut App, f: Option<PathBuf>) {
+/// Use CSV files instead of the library (None or empty = back to the library).
+pub(crate) fn set_csv(app: &mut App, files: Option<Vec<PathBuf>>) {
     let v = app.cls.csv.as_ref().map(|c| c.version).unwrap_or(0) + 1;
-    app.cls.csv = f.map(|path| CsvData { name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), path, version: v, total: 0, note: String::new() });
+    app.cls.csv = files.filter(|f| !f.is_empty()).map(|files| {
+        let first = files[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = if files.len() > 1 { format!("{first} + {} more", files.len() - 1) } else { first };
+        CsvData { name, path: files[0].clone(), files, version: v, total: 0, note: String::new() }
+    });
     app.cls.csv_err = None;
     app.cls.loaded_for = None;
     app.cls.tree = None;
@@ -361,9 +406,9 @@ fn load_csv(app: &mut App) {
         return;
     }
     app.cls.loading = true;
-    let path = c.path.clone();
+    let files = c.files.clone();
     app.spawn(
-        move || std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|b| read_csv_rows(&crate::util::decode_text_file(&b))),
+        move || read_csv_files(&files),
         move |app, _ctx, r| {
             app.cls.loading = false;
             app.cls.loaded_for = Some(key);
@@ -861,7 +906,7 @@ fn left(app: &mut App, ui: &mut egui::Ui) {
         if ui.radio(lib, "Library").on_hover_text("The defects of the library open in the Library tab").clicked() && !lib {
             use_lib = true;
         }
-        if ui.radio(!lib, "CSV file…").on_hover_text("A defect list CSV: Export CSV of the image list, Defect list with features of the Library tab, or an ISRA DataViewer CSV. No images; target type = the “Target type” column, else the scanner's type.").clicked() {
+        if ui.radio(!lib, "CSV file…").on_hover_text("One or more defect list CSV files (Ctrl/Shift to pick several; they are joined, with the same feature columns): Export CSV of the image list, Defect list with features of the Library tab, or an ISRA DataViewer CSV. No images; target type = the “Target type” column, else the scanner's type.").clicked() {
             pick_csv = true;
         }
     });
@@ -870,8 +915,8 @@ fn left(app: &mut App, ui: &mut egui::Ui) {
         if let Some(d) = app.st.str("cls_csv_dir").filter(|d| std::path::Path::new(d).is_dir()) {
             dlg = dlg.set_directory(d);
         }
-        if let Some(f) = dlg.pick_file() {
-            if let Some(par) = f.parent() {
+        if let Some(f) = dlg.pick_files().filter(|f| !f.is_empty()) {
+            if let Some(par) = f[0].parent() {
                 app.st.set("cls_csv_dir", json!(par.display().to_string()));
             }
             set_csv(app, Some(f));
@@ -881,13 +926,13 @@ fn left(app: &mut App, ui: &mut egui::Ui) {
         set_csv(app, None);
     }
     if let Some(c) = &app.cls.csv {
-        ui.label(&c.name).on_hover_text(c.path.display().to_string());
+        ui.label(&c.name).on_hover_text(c.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join("\n"));
         ui.label(RichText::new(format!("{} defects, {} with feature values", c.total, app.cls.rows.len())).weak().small());
         if !c.note.is_empty() {
             ui.label(RichText::new(&c.note).weak().small());
         }
-        if ui.small_button("Reload").on_hover_text("Read the file again (after editing it in Excel)").clicked() {
-            let p = c.path.clone();
+        if ui.small_button("Reload").on_hover_text("Read the files again (after editing them)").clicked() {
+            let p = c.files.clone();
             set_csv(app, Some(p));
         }
     } else {
@@ -1342,7 +1387,7 @@ fn report(app: &mut App) {
         cm.rows.push(row);
     }
     let desc = match &app.cls.csv {
-        Some(c) => format!("CSV {}", c.path.display()),
+        Some(c) => format!("CSV {}", c.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join("; ")),
         None => app.lib.lib.as_ref().map(|l| format!("{} {}", l.name, l.description).trim().to_string()).unwrap_or_default(),
     };
     let info = Sheet {
@@ -2027,8 +2072,8 @@ mod tests {
             "{}\r\n2026.11.17 17:24:26,76fa8a09-90f2-480a-811b-37ab193e26ad,(T 338 / 11) Top_Tin,0f5d0000-0000-0000-0000-00009e070000,2.73,0.000,0.5,\"1\",,\r\nx,bbbb,Bubble,,1,0,1,2,m,Stone\r\nx,cccc,Bubble,,1,0,,,,\r\n",
             head.join(",")
         );
-        let (rows, names, none, total, note) = super::read_csv_rows(&text).unwrap();
-        assert!(note.contains("Type Name: ok"), "{note}");
+        let (rows, names, none, total, found) = super::read_csv_rows(&text).unwrap();
+        assert_eq!(found, [true, true, true]);
         assert_eq!(names, vec!["F a", "F b"]);
         assert_eq!((rows.len(), none, total), (2, 1, 3));
         assert_eq!(rows[0].uuid, "76FA8A09-90F2-480A-811B-37AB193E26AD");

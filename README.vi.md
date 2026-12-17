@@ -60,7 +60,10 @@ recipe kể cả thay đổi chưa xuất) trên các lỗi của thư viện, *
 - **Data** (khung trái tab Classification): **Library** hoặc **CSV file…**, tức file danh sách lỗi CSV như **Xuất CSV**
   của Danh sách ảnh, **Defect list with features** của Library hoặc CSV của ISRA DataViewer. Decision tree và Simulate
   sẽ dùng các lỗi trong file (không có ảnh; target type lấy từ cột `Target type`, nếu không có thì lấy loại scanner
-  đã phân, nên Simulate cho thấy recipe thay đổi gì so với scanner). **Reload** đọc lại file sau khi sửa trong Excel.
+  đã phân, nên Simulate cho thấy recipe thay đổi gì so với scanner). **Reload** đọc lại file.
+  Có thể chọn nhiều file cùng lúc (Ctrl/Shift): các file được ghép, lỗi trùng Defect UUID bị bỏ, khung trái báo có tìm
+  thấy Type Name / Target type / Feature Set UUID không. Nên dùng cách này thay vì ghép bằng Excel / Power Query (có
+  thể đổi dấu thập phân, làm rỗng cột).
 - Màn hình chiếm hết tab, **← Decision tree** để quay lại (kết quả được giữ).
 - Ô **Classification Rate**: > 95 % xanh đậm, > 90 % xanh nhạt, > 80 % vàng, còn lại đỏ.
 - **Classification Statistics**: ma trận result × target như Dr. Schenk PHC (đánh số class, ô đúng xanh, ô sai vàng,
