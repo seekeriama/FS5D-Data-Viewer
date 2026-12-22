@@ -117,8 +117,49 @@ jobs:
           path: rust/target/release/FS5D_Viewer
           if-no-files-found: error
 
-      # GPU version: AI on ONNX Runtime + WebGPU (Dawn on Vulkan); the machine needs a Vulkan driver. The program
-      # looks for libwebgpu_dawn.so next to itself, so both go in one folder
+      - name: Rename the Linux binary for the Release
+        if: github.event_name == 'release'
+        run: |
+          cp target/release/FS5D_Viewer target/release/FS5D_Viewer-rust-linux
+
+      - name: Attach the Linux binary to the Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            rust/target/release/FS5D_Viewer-rust-linux
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # GPU version: AI on ONNX Runtime + WebGPU (Dawn on Vulkan); the machine needs a Vulkan driver. A job of its own
+  # on Ubuntu 24.04: the prebuilt ONNX Runtime / Dawn libraries need glibc 2.38 and GCC 13's libstdc++, which
+  # Ubuntu 22.04 does not have (link errors __isoc23_strtol@GLIBC_2.38). So the GPU version runs on Linux with
+  # glibc 2.38 or newer (Ubuntu 24.04, Debian 13 ...); the CPU version above keeps running on older systems.
+  linux-gpu:
+    if: github.event_name == 'release' || inputs.target == 'linux' || inputs.target == 'both'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libwayland-dev
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Version from release tag
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          v="${TAG#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Tag $TAG is not x.y.z, version left as is"; exit 0; fi
+          sed -i "0,/^version = \".*\"/s//version = \"$v\"/" Cargo.toml
+          echo "Cargo.toml version = $v"
+      # the program looks for libwebgpu_dawn.so next to itself, so both go in one folder
       - name: Build the GPU version
         run: cargo build --release --no-default-features --features gpu --target-dir target-gpu
       - name: Collect the GPU version
@@ -133,17 +174,11 @@ jobs:
           path: rust/gpu/
           if-no-files-found: error
 
-      - name: Rename the Linux binaries for the Release
-        if: github.event_name == 'release'
-        run: |
-          cp target/release/FS5D_Viewer target/release/FS5D_Viewer-rust-linux
-
-      - name: Attach the Linux binaries to the Release
+      - name: Attach the Linux GPU archive to the Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            rust/target/release/FS5D_Viewer-rust-linux
             rust/FS5D_Viewer-rust-linux-gpu.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

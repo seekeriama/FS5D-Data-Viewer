@@ -110,7 +110,8 @@ lỗi. Tab Library chỉ có tiếng Anh nên dưới đây dùng nhãn tiếng 
   NVIDIA, AMD hoặc Intel, chỉ cần driver card đồ hoạ có hỗ trợ Vulkan, kiểm tra bằng `vulkaninfo`), hoặc bằng CPU với
   ONNX Runtime khi không có GPU Vulkan dùng được. Các kiểm tra giống bản Windows (so kết quả với CPU, giữ bên nhanh
   hơn giữa GPU và CPU); khung Drop ghi `GPU (WebGPU)` hoặc `CPU (ONNX Runtime ...)` và tốc độ (ảnh/giây).
-  `FS5D_Viewer-rust-linux` vẫn là bản CPU.
+  Cần glibc 2.38 trở lên (Ubuntu 24.04, Debian 13, Fedora 39 trở lên; kiểm tra bằng `ldd --version`).
+  `FS5D_Viewer-rust-linux` vẫn là bản CPU và chạy được cả trên hệ cũ hơn (Ubuntu 22.04).
 
 - **Model…** (dòng AI của khung Drop): chọn thư mục model có `defect_model.onnx` và `model.json` (danh sách type,
   ngưỡng tin cậy của từng type, các chỉ số khi huấn luyện). Chương trình nhớ thư mục này.
