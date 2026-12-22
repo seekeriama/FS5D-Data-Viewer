@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 pub const EXT: &str = ".fs5d.zip";
 pub const DB_EXT: &str = ".db.fs5d.zip";
+/// Largest pack entry `Pack::read` loads into memory (images are a few MB; database tables use `open_range`).
+const MAX_READ: u64 = 1 << 30;
 
 fn lname(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
@@ -118,11 +120,12 @@ impl Pack {
                 }
             }
         }
-        if cd_off + cd_size > len {
+        if cd_off.checked_add(cd_size).map_or(true, |e| e > len) {
             return Err(err(&"bad zip directory"));
         }
         let cd = read_exact_at(&mut f, cd_off, cd_size as usize).map_err(|e| err(&e))?;
-        let mut entries = HashMap::with_capacity(count as usize);
+        // the count comes from the file: never reserve more than the directory can hold (46 bytes per entry)
+        let mut entries = HashMap::with_capacity((count as usize).min(cd.len() / 46));
         let mut dirs: HashMap<String, Vec<String>> = HashMap::new();
         let mut p = 0usize;
         while p + 46 <= cd.len() && u32le(&cd, p) == 0x0201_4b50 {
@@ -145,8 +148,10 @@ impl Pack {
                 let sz = u16le(&cd, e + 2) as usize;
                 if id == 1 {
                     let mut q = e + 4;
+                    // the field length is from the file: stay inside this entry's extra fields
+                    let fend = (e + 4 + sz).min(eend);
                     for v in [&mut size, &mut csize, &mut lho] {
-                        if *v == 0xFFFF_FFFF && q + 8 <= e + 4 + sz {
+                        if *v == 0xFFFF_FFFF && q + 8 <= fend {
                             *v = u64le(&cd, q);
                             q += 8;
                         }
@@ -191,11 +196,20 @@ impl Pack {
         if let Some(&o) = self.data_off.lock().unwrap().get(key) {
             return Ok(o);
         }
+        let bad = || format!("{}: bad entry {}", self.path.display(), key);
+        if e.lho >= self.len {
+            return Err(bad());
+        }
         let h = read_exact_at(f, e.lho, 30).map_err(|x| format!("{}: {}", self.path.display(), x))?;
         if u32le(&h, 0) != 0x0403_4b50 {
-            return Err(format!("{}: bad entry {}", self.path.display(), key));
+            return Err(bad());
         }
         let o = e.lho + 30 + u16le(&h, 26) as u64 + u16le(&h, 28) as u64;
+        // the sizes are from the file too: the data must lie inside it
+        let stored = if e.method == 0 { e.size.max(e.csize) } else { e.csize };
+        if o.checked_add(stored).map_or(true, |end| end > self.len) {
+            return Err(bad());
+        }
         let mut m = self.data_off.lock().unwrap();
         if m.len() > 4096 {
             m.clear();
@@ -209,12 +223,19 @@ impl Pack {
         let e = self.entries.get(&key).copied().ok_or_else(|| format!("{}: no {}", self.path.display(), inner))?;
         let mut f = File::open(&self.path).map_err(|x| format!("{}: {}", self.path.display(), x))?;
         let o = self.data_start(&mut f, &key, &e)?;
+        if e.size > MAX_READ || e.csize > MAX_READ {
+            return Err(format!("{} {}: entry too large to read into memory ({} bytes)", self.path.display(), inner, e.size.max(e.csize)));
+        }
         let raw = read_exact_at(&mut f, o, e.csize as usize).map_err(|x| format!("{}: {}", self.path.display(), x))?;
         match e.method {
             0 => Ok(raw),
             8 => {
+                // never unpack more than the directory says (zip bomb): one byte more is read to see it
                 let mut out = Vec::with_capacity(e.size as usize);
-                flate2::read::DeflateDecoder::new(&raw[..]).read_to_end(&mut out).map_err(|x| format!("{} {}: {}", self.path.display(), inner, x))?;
+                flate2::read::DeflateDecoder::new(&raw[..]).take(e.size + 1).read_to_end(&mut out).map_err(|x| format!("{} {}: {}", self.path.display(), inner, x))?;
+                if out.len() as u64 > e.size {
+                    return Err(format!("{} {}: unpacks to more than its stated size {}", self.path.display(), inner, e.size));
+                }
                 Ok(out)
             }
             m => Err(format!("{} {}: compression method {} not supported", self.path.display(), inner, m)),
@@ -320,7 +341,7 @@ pub fn open_range(p: &Path) -> Result<(File, u64, u64), String> {
 
 pub fn read_at(p: &Path, pos: u64, len: usize) -> Result<Vec<u8>, String> {
     let (mut f, base, size) = open_range(p)?;
-    if pos + len as u64 > size {
+    if pos.checked_add(len as u64).map_or(true, |end| end > size) {
         return Err(format!("{}: short file", p.display()));
     }
     read_exact_at(&mut f, base + pos, len).map_err(|e| format!("{}: {}", p.display(), e))
@@ -616,6 +637,42 @@ mod tests {
         // python's zipfile / 7-zip check the CRCs; check ours too
         let e = open(&p).unwrap().entry("defect.myd").unwrap();
         assert_eq!(e.method, 0);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn damaged_directory_gives_errors() {
+        let d = std::env::temp_dir().join(format!("fs5d_pack_bad_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("x.fs5d.zip");
+        let mut w = Writer::create(&p).unwrap();
+        w.add_bytes("a.bmp", &vec![0u8; 100_000], true, 0).unwrap();
+        w.finish().unwrap();
+        let good = std::fs::read(&p).unwrap();
+        let cd = (0..good.len() - 4).rev().find(|&i| u32le(&good, i) == 0x0201_4b50).unwrap();
+        // (field offset in the central directory entry, new value)
+        for (field, v) in [(24, 10u32), (20, 0xFFFF_FFF0), (24, 0xFFFF_FFF0), (42, 0x7FFF_FFF0)] {
+            let mut b = good.clone();
+            b[cd + field..cd + field + 4].copy_from_slice(&v.to_le_bytes());
+            std::fs::write(&p, &b).unwrap();
+            let pk = Pack::load(&p).unwrap();
+            assert!(pk.read("a.bmp").is_err(), "field {field} = {v:#x}");
+        }
+        // ZIP64 extra field longer than the extra block: no panic
+        let mut w = Writer::create(&p).unwrap();
+        w.add_bytes("b.bmp", b"bb", false, 0).unwrap();
+        w.finish().unwrap();
+        let mut b = std::fs::read(&p).unwrap();
+        let cd = (0..b.len() - 4).rev().find(|&i| u32le(&b, i) == 0x0201_4b50).unwrap();
+        let nlen = u16le(&b, cd + 28) as usize;
+        b[cd + 30..cd + 32].copy_from_slice(&4u16.to_le_bytes()); // extra length 4: only the header
+        b[cd + 24..cd + 28].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        b.splice(cd + 46 + nlen..cd + 46 + nlen, [1u8, 0, 0xFF, 0x00]); // id 1, size 255
+        let eocd = b.len() - 22;
+        let cds = u32le(&b, eocd + 12) + 4;
+        b[eocd + 12..eocd + 16].copy_from_slice(&cds.to_le_bytes());
+        std::fs::write(&p, &b).unwrap();
+        let _ = Pack::load(&p).map(|pk| pk.read("b.bmp"));
         std::fs::remove_dir_all(&d).ok();
     }
 

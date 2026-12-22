@@ -74,8 +74,10 @@ impl Entry {
         Some(Entry {
             key: 0,
             uuid,
-            file: v.get("file").and_then(|x| x.as_str()).map(|x| x.to_string()),
-            side: s("side"),
+            // paths that would leave the library folder (.., absolute, drive) are dropped: the files are then
+            // treated as missing, never read, moved or deleted
+            file: v.get("file").and_then(|x| x.as_str()).filter(|x| is_safe_rel(x)).map(|x| x.to_string()),
+            side: Some(s("side")).filter(|x| is_safe_rel(x)).unwrap_or_default(),
             target: s("target"),
             comment: s("comment"),
             scanner: s("scanner"),
@@ -148,6 +150,13 @@ pub fn now_text() -> String {
 }
 
 /// File / folder name without characters Windows does not allow.
+/// A path relative to the library folder that stays inside it: not empty, only plain names (no `..`, `.`,
+/// root, drive or UNC prefix, no `:` for drive-relative or alternate-stream names).
+pub fn is_safe_rel(rel: &str) -> bool {
+    let r = rel.replace('\\', "/");
+    !r.trim().is_empty() && !r.contains(':') && Path::new(&r).components().all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 pub fn safe_name(s: &str) -> String {
     let t: String = s.chars().map(|c| if "\\/:*?\"<>|".contains(c) || (c as u32) < 32 { '_' } else { c }).collect();
     let t = t.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).to_string();
@@ -282,8 +291,14 @@ impl Library {
         self.by_uuid.get(&uuid.to_uppercase()).map(|&i| &self.entries[i])
     }
 
+    /// Absolute path of a file of the library. Always inside the library folder: a relative path that would leave
+    /// it (.., absolute, drive) becomes one flat file name in the folder, which normally does not exist.
     pub fn path(&self, rel: &str) -> PathBuf {
-        self.dir.join(rel.replace('\\', "/"))
+        if is_safe_rel(rel) {
+            self.dir.join(rel.replace('\\', "/"))
+        } else {
+            self.dir.join(safe_name(rel))
+        }
     }
 
     pub fn bin_path(&self, e: &Entry) -> Option<PathBuf> {
@@ -752,6 +767,37 @@ mod tests {
         assert!(l.dir.join("Knot big").is_dir());
         l.undo_last();
         assert_eq!(l.entries[0].target, "Knot");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn paths_stay_inside_the_library() {
+        for ok in ["Bubble/2026-11-19_052500_A.bin", "Knot big\\x.json", "a.json"] {
+            assert!(is_safe_rel(ok), "{ok}");
+        }
+        for bad in ["", " ", "..", "../x.bin", "Bubble/../../x", "..\\..\\x", "/etc/passwd", "\\x", "C:\\Windows\\x.dll", "C:x", "\\\\srv\\share\\x", "a.bin:stream", "./x"] {
+            assert!(!is_safe_rel(bad), "{bad}");
+        }
+        // a library.json written by someone else: the outside file must survive Remove
+        let root = std::env::temp_dir().join(format!("fs5dlib_trav_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("lib");
+        std::fs::create_dir_all(&dir).unwrap();
+        let victim = root.join("victim.txt");
+        std::fs::write(&victim, b"keep").unwrap();
+        let j = json!({"format": FORMAT, "name": "evil", "types": ["Bubble"], "entries": [
+            {"uuid": "E1", "file": "../victim.txt", "side": victim.display().to_string(), "target": "Bubble"}]});
+        std::fs::write(dir.join("library.json"), j.to_string()).unwrap();
+        let mut l = Library::open(&dir).unwrap();
+        assert_eq!(l.entries.len(), 1);
+        assert!(l.entries[0].file.is_none() && l.entries[0].side.is_empty(), "unsafe paths dropped on load");
+        for rel in ["../victim.txt", victim.to_str().unwrap()] {
+            assert!(l.path(rel).starts_with(&dir), "{rel}");
+        }
+        l.remove(&[0]);
+        l.undo_last();
+        l.retype(&[0], "Stone", "");
+        assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
         let _ = std::fs::remove_dir_all(&root);
     }
 
