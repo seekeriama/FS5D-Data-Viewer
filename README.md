@@ -114,8 +114,9 @@ defect library. Two builds, same results:
   WebGPU (Dawn on Vulkan: NVIDIA, AMD or Intel, nothing but the graphics driver with Vulkan support is needed; check
   with `vulkaninfo`), or on the CPU with ONNX Runtime when there is no usable Vulkan GPU. The same checks as on
   Windows apply (answers compared with the CPU, the faster of GPU and CPU is kept); the Drop panel shows `GPU
-  (WebGPU)` or `CPU (ONNX Runtime ...)` and the speed in images per second. `FS5D_Viewer-rust-linux` stays the CPU
-  build.
+  (WebGPU)` or `CPU (ONNX Runtime ...)` and the speed in images per second. It needs glibc 2.38 or newer (Ubuntu
+  24.04, Debian 13, Fedora 39 or later; check with `ldd --version`). `FS5D_Viewer-rust-linux` stays the CPU
+  build and also runs on older systems (Ubuntu 22.04).
 
 - **Model…** (AI line of the Drop panel): choose a model folder holding `defect_model.onnx` and `model.json`
   (classes, a confidence threshold per type, figures of the training). The folder is remembered.
