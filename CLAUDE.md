@@ -1,8 +1,8 @@
 # FS5D Data Viewer: guide for Claude Code
 
 ## Project
-- Main version: **Rust + egui** in `rust/` (`rust/Cargo.toml`, source in `rust/src/*.rs`). The Python version in the
-  root folder (`fs5d_viewer.py`, `myisam.py`, `defectbin.py`…) is the old one and is no longer developed.
+- **Rust + egui** program in `rust/` (`rust/Cargo.toml`, source in `rust/src/*.rs`). The old Python version was removed
+  in December 2026; its files are only in the git history.
 - Reads ISRA FS5D scanner period data (MyISAM 5.0.44, `*.db.fs5d.zip`) and `.bin` / `.bmp` images. Period data is
   read only; the defect library (Library) is the only place the program writes.
 - Sample data outside the repo: `G:\Claude\4. Scanner 5D\samples` (recipe V3.4 .xml, Toolkit Excel files, 664 `.bin`
