@@ -5,8 +5,7 @@
 Reads ISRA FS5D scanner period data directly (an `fs5d_YYYYMMDD_HHMM` folder or a `*.db.fs5d.zip` pack file) and the
 defect images (`.bin` / `.bmp`). **No MySQL installation needed**; data is only read, never modified.
 
-The main version is the **Rust + egui build** in [`rust/`](rust/) (a single `.exe`, nothing to install). The old
-Python version (web UI) is still in the root folder for reference, see [the end of this page](#legacy-python-version).
+The program is written in **Rust + egui**, source in [`rust/`](rust/) (a single `.exe`, nothing to install).
 
 The user interface is bilingual (**EN | VN** button); this documentation uses the English UI labels.
 
@@ -166,7 +165,7 @@ default) so the scanner network is not choked; pause, resume and cancel are avai
   background (the window never shows "Not responding"). Periods are recognised by name (`fs5d_*`, `*.db.fs5d.zip`)
   and the list is only rescanned when the data folder changes.
 - **No temporary files, no cache.** Settings are stored in the Registry `HKCU\Software\FS5D_Viewer` (Linux:
-  `~/.config/fs5d_viewer/settings.json`), shared with the Python version. To delete all settings:
+  `~/.config/fs5d_viewer/settings.json`). To delete all settings:
   ```powershell
   reg delete HKCU\Software\FS5D_Viewer /f
   ```
@@ -219,14 +218,6 @@ The program is `rust/target/release/FS5D_Viewer.exe`. Use the **MSVC** Rust tool
 plus the Visual Studio C++ build tools and Windows SDK), the same as the GitHub Actions workflow. The **GNU** toolchain
 needs MinGW (`dlltool`, `as`) to link. Options for testing and other command-line flags: see
 [`rust/README.md`](rust/README.md).
-
-## Legacy Python version
-
-`fs5d_viewer.py` (web UI, `myisam.py`, `defectbin.py`, `defectcsv.py`, `static/` folder) is the first version and is no
-longer developed. Run it with `python fs5d_viewer.py "<period folder>"` (Python 3.8+), package it with
-`build_exe.bat`. The `build-exe.yml` workflow no longer builds it on a Release (releases only attach the Rust exe).
-Its web UI is bilingual too: the Vietnamese texts in `static/index.html` are the keys of the dictionary in
-`static/i18n.js`, which holds the English translations.
 
 ## License
 

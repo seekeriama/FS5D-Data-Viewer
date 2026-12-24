@@ -1,7 +1,3 @@
-__pycache__/
-*.pyc
-build/
-dist/
 rust/target/
 rust/target-gpu/
 rust/gpu/

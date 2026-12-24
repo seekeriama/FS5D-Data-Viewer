@@ -5,8 +5,7 @@
 Chương trình đọc trực tiếp dữ liệu period của máy quét ISRA FS5D (thư mục `fs5d_YYYYMMDD_HHMM` hoặc file pack
 `*.db.fs5d.zip`) và ảnh lỗi (`.bin` / `.bmp`). **Không cần cài MySQL**, dữ liệu chỉ được đọc, không bị sửa.
 
-Bản chính là **bản Rust + egui** trong thư mục [`rust/`](rust/) (một file `.exe`, không cần cài đặt). Bản Python cũ
-(giao diện web) vẫn nằm ở thư mục gốc để tham khảo, xem [cuối trang](#bản-python-cũ).
+Chương trình viết bằng **Rust + egui**, mã nguồn trong [`rust/`](rust/) (một file `.exe`, không cần cài đặt).
 
 Giao diện song ngữ (nút **EN | VN**); tài liệu này dùng nhãn tiếng Việt của giao diện.
 
@@ -159,7 +158,7 @@ máy quét; có tạm dừng, tiếp tục, huỷ. Dòng lệnh:
 - **Ổ mạng:** mở period, đọc tóm tắt bảng và quét danh sách period đều chạy nền (cửa sổ không bị "Not responding").
   Danh sách period nhận diện theo tên (`fs5d_*`, `*.db.fs5d.zip`) và chỉ quét lại khi đổi thư mục dữ liệu.
 - **Không ghi file tạm, không cache.** Thiết lập lưu trong Registry `HKCU\Software\FS5D_Viewer` (Linux:
-  `~/.config/fs5d_viewer/settings.json`), dùng chung với bản Python. Xoá hết thiết lập:
+  `~/.config/fs5d_viewer/settings.json`). Xoá hết thiết lập:
   ```powershell
   reg delete HKCU\Software\FS5D_Viewer /f
   ```
@@ -206,14 +205,6 @@ cargo build --release
 Chương trình ở `rust/target/release/FS5D_Viewer.exe`. Dùng toolchain Rust **MSVC** (mặc định của `rustup` trên
 Windows, kèm Visual Studio C++ build tools và Windows SDK), giống workflow GitHub Actions. Toolchain **GNU** cần thêm
 MinGW (`dlltool`, `as`) để link. Tuỳ chọn để thử nghiệm và dòng lệnh khác: xem [`rust/README.md`](rust/README.md).
-
-## Bản Python cũ
-
-`fs5d_viewer.py` (giao diện web, `myisam.py`, `defectbin.py`, `defectcsv.py`, thư mục `static/`) là bản đầu tiên,
-không còn phát triển. Chạy bằng `python fs5d_viewer.py "<thư mục period>"` (Python 3.8+), đóng gói bằng
-`build_exe.bat`. Workflow `build-exe.yml` không còn build bản này khi tạo Release (release chỉ kèm exe Rust).
-Giao diện web của bản này cũng song ngữ: chữ tiếng Việt trong `static/index.html` là khoá của từ điển trong
-`static/i18n.js`, nơi chứa bản dịch tiếng Anh.
 
 ## Giấy phép
 

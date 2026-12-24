@@ -11,8 +11,7 @@ Repo context:
 - The main version is Rust + egui in `rust/src/*.rs` (e.g. `app.rs` program frame and top bar, `map.rs` defect map
   and details panel, `data.rs` opening a period, `myisam.rs` reading MySQL tables, `defectbin.rs` `.bin` files,
   `libtab.rs` / `library.rs` defect library, `classify.rs` decision tree, `simulate.rs` / `simtab.rs` recipe
-  simulation, `login.rs` Admin login). The `.py` files in the root folder are the old Python version: read them only
-  when asked specifically.
+  simulation, `login.rs` Admin login).
 - Skip `rust/target/`.
 
 How to work:

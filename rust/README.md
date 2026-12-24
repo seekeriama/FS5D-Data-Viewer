@@ -1,11 +1,8 @@
 # FS5D Data Viewer, Rust + egui version
 
-A native rewrite of FS5D Data Viewer (the Python + web page version in the repository root).
-It reads the same ISRA FS5D MyISAM period folders and `.bin` defect images, but uses much less RAM:
+A native program that reads ISRA FS5D MyISAM period folders and `.bin` defect images with little RAM:
 the defect table is kept as compact columns (about 30 bytes per defect) and everything else is
 read from disk when it is needed, through a small read window instead of loading whole files.
-
-The Python version and its workflow (`build-exe.yml`) are not changed.
 
 ## Get the .exe (no Rust needed on your PC)
 
@@ -50,8 +47,8 @@ ISRA Toolkit can open the folder (Open folder…, then Load drop… drop.csv).
 background, so the window keeps responding; periods are listed by name (`fs5d_*`, `*.db.fs5d.zip`) and the list is scanned
 again only when the data folder changes.
 
-Settings are shared with the Python version (Windows registry `HKCU\Software\FS5D_Viewer`;
-on Linux `~/.config/fs5d_viewer/settings.json`).
+Settings are stored in the Windows registry `HKCU\Software\FS5D_Viewer`
+(on Linux `~/.config/fs5d_viewer/settings.json`).
 
 ## Pack files (copy a period as a few big files)
 
